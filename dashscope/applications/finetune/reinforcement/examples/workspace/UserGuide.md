@@ -337,6 +337,8 @@ training:
   type: pg_opd
 ```
 
+For LoRA distillation, set `training.type` to `pg_opd_lora` and specify `teacher_model`. Supplying only `teacher_model` selects full-parameter `pg_opd`.
+
 ```bash
 # Regular reinforcement
 dashscope rl run -c rl-job.yaml

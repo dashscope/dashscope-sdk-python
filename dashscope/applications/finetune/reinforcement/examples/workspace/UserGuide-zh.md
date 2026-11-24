@@ -348,6 +348,8 @@ training:
   type: pg_opd
 ```
 
+LoRA 蒸馏需要设置 `training.type: pg_opd_lora` 并指定 `teacher_model`。只指定教师模型时，SDK 默认使用全参 `pg_opd`。
+
 ```bash
 # 普通强化学习
 dashscope rl run -c rl-job.yaml

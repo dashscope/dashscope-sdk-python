@@ -331,13 +331,14 @@ class AgenticRL(AgenticRLTuning):
             self.tuning.training.resources = resources
 
         training_type = self.tuning.training.type
-        if teacher_model:
+        if training_type in (TrainingType.PG_OPD, TrainingType.PG_OPD_LORA):
+            if not teacher_model:
+                raise ValueErrorWithCode(
+                    f"teacher_model is required when training.type is {training_type}",
+                    error_code=3006,
+                )
+        elif teacher_model:
             training_type = TrainingType.PG_OPD
-        elif training_type == TrainingType.PG_OPD:
-            raise ValueErrorWithCode(
-                f"teacher_model is required when training.type is {training_type}",
-                error_code=3006,
-            )
 
         request = {
             "model": self.tuning.model.name,

@@ -48,6 +48,7 @@ class DatasetsType(str, Enum):
 class TrainingType(str, Enum):
     TRAINING_TYPE = "reinforcement"
     PG_OPD = "pg_opd"
+    PG_OPD_LORA = "pg_opd_lora"
 
     def __str__(self):
         return self.value

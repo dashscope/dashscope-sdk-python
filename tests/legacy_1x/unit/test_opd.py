@@ -107,6 +107,31 @@ def test_teacher_model_can_come_from_yaml(rl_client, tmp_path):
     assert request["training_type"] == str(TrainingType.PG_OPD)
 
 
+def test_pg_opd_lora_preserves_explicit_type_from_yaml(rl_client, tmp_path):
+    config = tmp_path / "opd-lora.yaml"
+    config.write_text(
+        "training:\n  type: pg_opd_lora\n",
+        encoding="utf-8",
+    )
+    rl_client.init(config_path=str(config))
+    assert rl_client.tuning.training.type == TrainingType.PG_OPD_LORA
+
+    with patch(
+        "dashscope.finetune._submit.post_submit",
+        return_value=_success_response(),
+    ) as call:
+        rl_client.submit_job(
+            datasets=[_training_dataset()],
+            teacher_model="teacher-model",
+            hyper_parameters={"lora_rank": 32},
+        )
+
+    request = call.call_args.args[0]
+    assert request["training_type"] == "pg_opd_lora"
+    assert request["teacher_model"] == "teacher-model"
+    assert request["hyper_parameters"] == {"lora_rank": 32}
+
+
 def test_opd_example_reuses_supported_rl_configuration(rl_client):
     config = (
         Path(__file__).parents[3]
@@ -199,12 +224,13 @@ def test_regular_rl_example_keeps_resources_and_rl_hyperparameters(rl_client):
     }
 
 
-def test_pg_opd_requires_teacher_model(rl_client):
-    rl_client.tuning.training.type = TrainingType.PG_OPD
+@pytest.mark.parametrize("training_type", ["pg_opd", "pg_opd_lora"])
+def test_pg_opd_requires_teacher_model(rl_client, training_type):
+    rl_client.tuning.training.type = TrainingType(training_type)
 
     with pytest.raises(
         ValueErrorWithCode,
-        match=f"teacher_model is required when training.type is {TrainingType.PG_OPD}",
+        match=f"teacher_model is required when training.type is {training_type}",
     ):
         rl_client.submit_job(datasets=[_training_dataset()])
 
