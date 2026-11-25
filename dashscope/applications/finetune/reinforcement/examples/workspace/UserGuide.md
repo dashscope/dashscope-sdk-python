@@ -305,7 +305,7 @@ Initializes the instance from a YAML configuration file.
 ```python
 from dashscope.finetune.agentic_rl import AgenticRL
 config_path = "opd-job.yaml"  # Use "rl-job.yaml" for regular reinforcement
-rl = AgenticRL().init(config_path, job_name="custom_job")
+rl = AgenticRL().init(config_path, name="custom_job")
 result = await rl.run()
 ```
 
@@ -341,10 +341,10 @@ For LoRA distillation, set `training.type` to `pg_opd_lora` and specify `teacher
 
 ```bash
 # Regular reinforcement
-dashscope rl run -c rl-job.yaml
+dashscope rl jobs create --config rl-job.yaml
 
 # OPD
-dashscope rl run -c opd-job.yaml
+dashscope rl jobs create --config opd-job.yaml
 ```
 
 ### 4.2 Registering Functions
@@ -577,7 +577,7 @@ job = await rl.run(
 
 **[CLI] run**
 
-**Usage: dashscope rl run [OPTIONS]**
+**Usage: dashscope1 rl run [OPTIONS]**
 ```bash
  🚀 Launch the complete RL tuning workflow (function registration → dataset upload → job submission)
 
@@ -620,7 +620,7 @@ job = await rl.run(
 
 **Example**: Run Full Workflow (Auto)
 ```bash
-dashscope rl run \
+dashscope1 rl run \
   --config "rl-job.yaml" \
   --verbose
 ```

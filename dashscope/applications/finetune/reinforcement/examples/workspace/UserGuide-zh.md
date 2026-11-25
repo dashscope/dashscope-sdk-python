@@ -316,7 +316,7 @@ def init(self, config_path: Optional[str] = None, **kwargs) -> Self: ...
 ```python
 from dashscope.finetune.agentic_rl import AgenticRL
 config_path = "opd-job.yaml"  # 普通强化学习使用 "rl-job.yaml"
-rl = AgenticRL().init(config_path, job_name="custom_job")
+rl = AgenticRL().init(config_path, name="custom_job")
 result = await rl.run()
 ```
 
@@ -352,10 +352,10 @@ LoRA 蒸馏需要设置 `training.type: pg_opd_lora` 并指定 `teacher_model`�
 
 ```bash
 # 普通强化学习
-dashscope rl run -c rl-job.yaml
+dashscope rl jobs create --config rl-job.yaml
 
 # OPD
-dashscope rl run -c opd-job.yaml
+dashscope rl jobs create --config opd-job.yaml
 ```
 
 ### 4.2 注册函数
@@ -587,7 +587,7 @@ job = await rl.run(
 
 **[CLI] run**
 
-**用法: dashscope rl run [OPTIONS]**
+**用法: dashscope1 rl run [OPTIONS]**
 ```bash
  🚀 启动完整的 RL 调优工作流（函数注册 → 数据集上传 → 作业提交）
 
@@ -630,7 +630,7 @@ job = await rl.run(
 
 **示例**: 运行完整工作流（自动）
 ```bash
-dashscope rl run \
+dashscope1 rl run \
   --config "rl-job.yaml" \
   --verbose
 ```
