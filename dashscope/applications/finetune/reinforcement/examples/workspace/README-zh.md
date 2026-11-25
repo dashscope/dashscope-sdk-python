@@ -117,14 +117,14 @@ CLI 与 SDK 使用同一份 YAML：
 
 ```bash
 # 普通强化学习
-dashscope rl jobs create --config rl-job.yaml
+dashscope rl run -c rl-job.yaml
 
 # OPD
-dashscope rl jobs create --config opd-job.yaml
+dashscope rl run -c opd-job.yaml
 
 # 覆盖 opd-job.yaml 中配置的 Teacher 模型
-dashscope rl jobs create --config opd-job.yaml \
-  --set teacher_model=qwen3.5-397b-a17b
+dashscope rl run -c opd-job.yaml \
+  --teacher-model qwen3.5-397b-a17b
 ```
 
 ```bash

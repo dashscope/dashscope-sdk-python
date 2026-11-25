@@ -118,14 +118,14 @@ The CLI consumes the same YAML files as the SDK:
 
 ```bash
 # Regular reinforcement
-dashscope rl jobs create --config rl-job.yaml
+dashscope rl run -c rl-job.yaml
 
 # OPD
-dashscope rl jobs create --config opd-job.yaml
+dashscope rl run -c opd-job.yaml
 
 # Override the Teacher configured in opd-job.yaml
-dashscope rl jobs create --config opd-job.yaml \
-  --set teacher_model=qwen3.5-397b-a17b
+dashscope rl run -c opd-job.yaml \
+  --teacher-model qwen3.5-397b-a17b
 ```
 
 ```bash
