@@ -5,3 +5,4 @@ include NOTICE
 include LICENSE.certifi
 recursive-include examples *.md *.py
 include requirements.txt
+include dashscope/applications/agentstudio/sandbox/web-preview/preview.mjs

@@ -147,6 +147,14 @@ def _user_agent(base_url: str) -> str:
     return f"dashscope-agentstudio-python/{__version__} (+{base_url})"
 
 
+def _sandbox_timeout(value) -> float:
+    if isinstance(value, httpx.Timeout):
+        value = value.read
+    elif isinstance(value, tuple):
+        value = value[1]
+    return 30.0 if value is None else float(value)
+
+
 class Client:
     """Synchronous AgentStudio client.
 
@@ -218,9 +226,28 @@ class Client:
         self.webhook_endpoints = WebhookEndpoints(self)
         self.security = Security(self)
         self.usage = Usage(self)
+        self._sandbox = None
+
+    @property
+    def sandbox(self):
+        """Sandbox lifecycle and Harness Agent APIs, mounted on first use."""
+        if self._sandbox is None:
+            from .sandbox import SandboxClient
+
+            self._sandbox = SandboxClient(
+                base_url=self.transport.base_url,
+                api_key=self.transport.api_key,
+                timeout=_sandbox_timeout(self.transport.timeout),
+                http_client=self.transport._client,
+            )
+        return self._sandbox
 
     def close(self) -> None:
-        self.transport.close()
+        try:
+            if self._sandbox is not None:
+                self._sandbox.close()
+        finally:
+            self.transport.close()
 
     def __enter__(self) -> "Client":
         return self
@@ -301,9 +328,28 @@ class AsyncClient:
         self.webhook_endpoints = AsyncWebhookEndpoints(self)
         self.security = AsyncSecurity(self)
         self.usage = AsyncUsage(self)
+        self._sandbox = None
+
+    @property
+    def sandbox(self):
+        """Asynchronous Sandbox sub-client, sharing this client's HTTP pool."""
+        if self._sandbox is None:
+            from .sandbox import AsyncSandboxClient
+
+            self._sandbox = AsyncSandboxClient(
+                base_url=self.transport.base_url,
+                api_key=self.transport.api_key,
+                timeout=_sandbox_timeout(self.transport.timeout),
+                http_client=self.transport._client,
+            )
+        return self._sandbox
 
     async def aclose(self) -> None:
-        await self.transport.aclose()
+        try:
+            if self._sandbox is not None:
+                await self._sandbox.aclose()
+        finally:
+            await self.transport.aclose()
 
     async def __aenter__(self) -> "AsyncClient":
         return self
