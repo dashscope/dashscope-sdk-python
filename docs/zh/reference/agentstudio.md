@@ -67,6 +67,50 @@ with client.sessions.events.stream(session.id) as stream:
 
 ::: dashscope.applications.agentstudio.resources.session_resources.AsyncSessionResources
 
+## Dynamic Workflow
+
+通过 `client.dynamic_workflows` 管理已发布的 JavaScript Workflow；
+创建、更新成功即产生发布版本，执行由 Agent 的 Workflow 工具发起。
+
+```python
+from dashscope.applications.agentstudio import Client
+
+client = Client(workspace="YOUR_WORKSPACE_ID")
+workflow = client.dynamic_workflows.create(
+    name="sum-workflow",
+    script="export const meta={name:'sum-workflow'}; return {sum:Number(args.a)+Number(args.b)};",
+)
+agent = client.agents.create(
+    name="workflow-coordinator",
+    model="qwen-plus",
+    multiagent={
+        "type": "coordinator",
+        "agents": [],
+        "workflows": {
+            "type": "enabled",
+            "inline_agents": {"type": "enabled"},
+            "predefined_agents": [],
+        },
+        "reuse_workflows": {
+            "type": "enabled",
+            "workflows": [{"id": workflow.id, "version": workflow.version}],
+        },
+    },
+)
+```
+
+更新时省略字段表示保持原值，`description=None` 可清空描述，
+`input_schema=None` 或 `{}` 可清空输入约束，空更新不增加版本。
+`archive` 只设置归档标志；已归档资源仍可查询详情和历史版本。
+`list` 支持 `limit`、`page`、`include_archived`，`list_versions`
+支持 `limit`、`page`，均返回可继续迭代的游标分页对象。
+修改 Agent 时需完整发送要保留的 `multiagent` 配置，并在新 Session 中
+使用更新后的 Agent 版本。
+
+::: dashscope.applications.agentstudio.resources.dynamic_workflows.DynamicWorkflows
+
+::: dashscope.applications.agentstudio.resources.dynamic_workflows.AsyncDynamicWorkflows
+
 ## 环境与部署
 
 ::: dashscope.applications.agentstudio.resources.environments.Environments

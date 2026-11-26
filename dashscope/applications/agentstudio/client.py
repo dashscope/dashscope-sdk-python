@@ -30,6 +30,10 @@ from dashscope.applications.agentstudio.resources.deployments import (
     DeploymentRuns,
     Deployments,
 )
+from dashscope.applications.agentstudio.resources.dynamic_workflows import (
+    AsyncDynamicWorkflows,
+    DynamicWorkflows,
+)
 from dashscope.applications.agentstudio.resources.environments import (
     Environments,
     AsyncEnvironments,
@@ -207,6 +211,7 @@ class Client:
             exceptions_module=_exceptions_module,
         )
         self.agents = Agents(self)
+        self.dynamic_workflows = DynamicWorkflows(self)
         self.deployments = Deployments(self)
         self.deployment_runs = DeploymentRuns(self)
         self.sessions = Sessions(self)
@@ -290,6 +295,7 @@ class AsyncClient:
             exceptions_module=_exceptions_module,
         )
         self.agents = AsyncAgents(self)
+        self.dynamic_workflows = AsyncDynamicWorkflows(self)
         self.deployments = AsyncDeployments(self)
         self.deployment_runs = AsyncDeploymentRuns(self)
         self.sessions = AsyncSessions(self)

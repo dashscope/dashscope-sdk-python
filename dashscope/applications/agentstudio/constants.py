@@ -31,6 +31,29 @@ AGENTSTUDIO_MAX_RETRIES = 2
 # ---------------------------------------------------------------------------
 
 
+class WorkflowPermissionType(StrEnum):
+    """Permission switches for Dynamic Workflow capabilities."""
+
+    # Allow the configured capability.
+    ENABLED = "enabled"
+    # Disable the configured capability.
+    DISABLED = "disabled"
+
+
+class DynamicWorkflowType(StrEnum):
+    """Resource type returned by the Dynamic Workflow management API."""
+
+    # A reusable JavaScript Workflow definition.
+    DYNAMIC_WORKFLOW = "dynamic_workflow"
+
+
+class DynamicWorkflowStatus(StrEnum):
+    """Publication status, independent of the archived flag."""
+
+    # The version is published and immutable.
+    PUBLISHED = "published"
+
+
 class SSEEventType(StrEnum):
     """Server-sent event types (the value of ``event.type`` in SSE payloads).
 
