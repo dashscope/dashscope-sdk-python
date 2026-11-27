@@ -310,11 +310,14 @@ def _read_token(stdout, prefix):
 def _configure_dsh_model(bootstrap, url, model, key):
     # 未传模型 Key 时，保留镜像自己的凭据文件。
     if key:
+        # 管控台可能已初始化普通凭据文件；仍拒绝符号链接，且不覆盖已有预览 patch。
         bootstrap.command(
             [
                 "/bin/sh",
                 "-ec",
-                'umask 077; set -C; : > "$1"; : > "$2"',
+                'umask 077; set -C; : > "$2"; '
+                'if [ -e "$1" ]; then [ -f "$1" ]; [ ! -L "$1" ]; '
+                'else : > "$1"; fi; chmod 600 "$1"',
                 "model-config",
                 _DSH_CREDENTIALS,
                 _DSH_PATCH,

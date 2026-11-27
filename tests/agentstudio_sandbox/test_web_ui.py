@@ -3,7 +3,9 @@ import io
 import json
 import shlex
 import struct
+import subprocess
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -180,6 +182,103 @@ def test_dsh_model_credentials_are_private_and_missing_key_stays_absent():
     assert "model-secret" not in json.dumps(recorder.commands)
 
 
+@pytest.fixture
+def local_dsh_model_files(tmp_path, monkeypatch):
+    from dashscope.applications.agentstudio.sandbox import _bootstrap
+
+    credentials = tmp_path / ".credentials.yaml"
+    patch = tmp_path / "native-web-preview.json"
+    monkeypatch.setattr(_bootstrap, "_DSH_CREDENTIALS", str(credentials))
+    monkeypatch.setattr(_bootstrap, "_DSH_PATCH", str(patch))
+
+    class LocalFiles(RecordingBootstrap):
+        def command(self, argv):
+            self.commands.append(argv)
+            return subprocess.run(
+                argv, check=True, capture_output=True, text=True
+            ).stdout
+
+        def put_json(self, path, data):
+            super().put_json(path, data)
+            Path(path).write_bytes(self.files[path])
+
+    return _bootstrap, credentials, patch, LocalFiles("")
+
+
+@pytest.mark.parametrize("already_exists", [False, True])
+def test_dsh_model_setup_writes_private_regular_credentials(
+    local_dsh_model_files, already_exists
+):
+    module, credentials, patch, bootstrap = local_dsh_model_files
+    if already_exists:
+        credentials.write_text("existing credentials")
+        credentials.chmod(0o644)
+    module._configure_dsh_model(
+        bootstrap, "https://model.example/v1", "qwen3.7-plus", "model-secret"
+    )
+    assert json.loads(credentials.read_text()) == {
+        "version": 1,
+        "refs": {"DASHSCOPE_API_KEY": "model-secret"},
+    }
+    assert credentials.stat().st_mode & 0o777 == 0o600
+    assert patch.stat().st_mode & 0o777 == 0o600
+    assert "model-secret" not in json.dumps(bootstrap.commands)
+
+
+@pytest.mark.parametrize("file_kind", ["symlink", "dangling-symlink", "directory"])
+def test_dsh_model_setup_rejects_non_regular_credentials(
+    local_dsh_model_files, file_kind
+):
+    module, credentials, patch, bootstrap = local_dsh_model_files
+    if file_kind in ("symlink", "dangling-symlink"):
+        target = credentials.with_name("original.credentials")
+        if file_kind == "symlink":
+            target.write_text("original credentials")
+        credentials.symlink_to(target)
+    else:
+        credentials.mkdir()
+        credentials.chmod(0o755)
+    with pytest.raises(subprocess.CalledProcessError):
+        module._configure_dsh_model(
+            bootstrap, "https://model.example/v1", "qwen3.7-plus", "model-secret"
+        )
+    assert bootstrap.files == {}
+    if file_kind in ("symlink", "dangling-symlink"):
+        assert credentials.is_symlink()
+        if file_kind == "symlink":
+            assert target.read_text() == "original credentials"
+        else:
+            assert not target.exists()
+    else:
+        assert credentials.is_dir()
+        assert credentials.stat().st_mode & 0o777 == 0o755
+
+
+def test_dsh_model_setup_preserves_an_existing_patch(local_dsh_model_files):
+    module, credentials, patch, bootstrap = local_dsh_model_files
+    credentials.write_text("existing credentials")
+    patch.write_text("existing patch")
+    with pytest.raises(subprocess.CalledProcessError):
+        module._configure_dsh_model(
+            bootstrap, "https://model.example/v1", "qwen3.7-plus", "model-secret"
+        )
+    assert credentials.read_text() == "existing credentials"
+    assert patch.read_text() == "existing patch"
+    assert bootstrap.files == {}
+
+
+def test_dsh_model_setup_without_key_preserves_credentials(local_dsh_model_files):
+    module, credentials, patch, bootstrap = local_dsh_model_files
+    credentials.write_text("existing credentials")
+    credentials.chmod(0o640)
+    module._configure_dsh_model(
+        bootstrap, "https://model.example/v1", "qwen3.7-plus", ""
+    )
+    assert credentials.read_text() == "existing credentials"
+    assert credentials.stat().st_mode & 0o777 == 0o640
+    assert patch.stat().st_mode & 0o777 == 0o600
+
+
 def test_openclaw_config_keeps_device_auth_and_file_secret():
     from dashscope.applications.agentstudio.sandbox._bootstrap import _start_openclaw
 
@@ -293,7 +392,7 @@ class FakePlatform:
             }
         if "/images/" in path:
             return {
-                "imageName": "deepseek-harness",
+                "imageName": path.rsplit("/", 1)[-1],
                 "imageUrl": "registry.example/native:v8",
             }
         if path.endswith("/v3/templates"):
@@ -387,12 +486,90 @@ def test_fresh_preview_resolves_directory_and_releases_only_owned_resources(
     assert "/__preview/" not in repr(preview)
 
 
+@pytest.mark.parametrize("image_name", ["deepseek-harness", "openclaw"])
+@pytest.mark.parametrize(
+    "model_options,expected_model",
+    [
+        (
+            {
+                "model_base_url": "https://model.example/v1",
+                "model_id": "qwen3.7-plus",
+                "model_api_key": "model-secret",
+            },
+            {
+                "baseUrl": "https://model.example/v1",
+                "modelName": "qwen3.7-plus",
+                "apiKey": "model-secret",
+            },
+        ),
+        (
+            {"model_base_url": "https://model.example/v1"},
+            {"baseUrl": "https://model.example/v1", "modelName": "qwen3.7-plus"},
+        ),
+        (
+            {
+                "model_base_url": "https://model.example/v1",
+                "model_id": "qwen3.7-plus",
+                "model_api_key": "  ",
+            },
+            {"baseUrl": "https://model.example/v1", "modelName": "qwen3.7-plus"},
+        ),
+        ({}, None),
+    ],
+    ids=["explicit-model", "url-only-default", "empty-key", "image-defaults"],
+)
+def test_fresh_preview_uses_same_model_for_template_and_instance(
+    monkeypatch, image_name, model_options, expected_model
+):
+    from dashscope.applications.agentstudio.sandbox.models import OfficialImage
+    from dashscope.applications.agentstudio.sandbox.sandboxes import SandboxesClient
+
+    web_ui = prepare_local_preview(monkeypatch)
+    prepared = []
+
+    def prepare(*args):
+        prepared.append(args)
+        return SimpleNamespace(openclaw=image_name == "openclaw")
+
+    monkeypatch.setattr(web_ui._bootstrap, "prepare", prepare)
+    platform = FakePlatform()
+    with web_ui.open_web_ui(
+        SandboxesClient(platform),
+        platform,
+        OfficialImage(image_name),
+        web_ui.WebUiOptions(**model_options),
+    ):
+        create = next(
+            body
+            for method, path, body in platform.calls
+            if path.endswith("/v3/templates")
+        )
+        if expected_model is None:
+            assert "modelConfig" not in create
+            assert prepared[0][4:7] == ("", "", "")
+        else:
+            assert create["modelConfig"] == expected_model
+            assert prepared[0][4:7] == (
+                expected_model["baseUrl"],
+                expected_model["modelName"],
+                expected_model.get("apiKey", ""),
+            )
+
+
 @pytest.mark.parametrize(
     "options,deletes",
     [
         ({"sandbox_id": "sandbox-1"}, []),
         (
             {"ready_template_id": "template-new"},
+            ["/api/v1/agentstudio/sandbox/sandboxes/sandbox-1"],
+        ),
+        (
+            {
+                "ready_template_id": "template-new",
+                "model_base_url": "https://model.example/v1",
+                "model_id": "qwen3.7-plus",
+            },
             ["/api/v1/agentstudio/sandbox/sandboxes/sandbox-1"],
         ),
     ],
@@ -415,6 +592,10 @@ def test_reuse_preserves_borrowed_resources(monkeypatch, options, deletes):
     ] == deletes
     assert not any(
         "/template-config" in path or "/images/" in path or "/v3/templates" in path
+        for method, path, body in platform.calls
+    )
+    assert not any(
+        method in ("POST", "PUT", "PATCH") and "/templates/" in path
         for method, path, body in platform.calls
     )
 

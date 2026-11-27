@@ -324,17 +324,28 @@ class SandboxWebUi:
         await self.aclose()
 
 
-def _create_template(resources, transport, image, image_url):
-    from .models import TemplateCreateRequest
+def _create_template(resources, transport, image, options):
+    from .models import ModelConfig, TemplateCreateRequest
     from .agents import AgentsClient
 
     compute = AgentsClient(transport).template_config().default_compute
+    # 模板与实例使用同一份模型配置，避免管控台详情与实际运行不一致。
+    model = (
+        ModelConfig(
+            base_url=options.model_base_url,
+            model_id=options.model_id,
+            api_key=options.model_api_key,
+        )
+        if options.model_base_url
+        else None
+    )
     request = TemplateCreateRequest(
         name=image.value + "-web-preview-" + uuid.uuid4().hex[:8],
         image=image,
-        from_image=image_url,
+        from_image=options.image_url,
         cpu_count=compute.cpu,
         memory_mb=compute.memory_mib,
+        model_config=model,
     )
     template = resources.templates.create(request)
     resources.owned_template = template.id
@@ -362,7 +373,7 @@ def open_web_ui(sandboxes, transport, image, options=None):
         if fresh:
             if template_id is None:
                 template_id = _create_template(
-                    resources, transport, image, options.image_url
+                    resources, transport, image, options
                 )
             resources.sandbox = sandboxes.create(
                 SandboxCreateRequest(
