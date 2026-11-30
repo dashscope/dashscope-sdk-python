@@ -10,7 +10,8 @@ dashscope SDK 是面向阿里云百炼（Model Studio / DashScope）的
 
 - 一个 `Client()` 持有 keep-alive 连接池，供所有资源共享。
 - 能力以类型化命名空间挂在客户端上：`client.chat`、`client.images`、
-  `client.audio`、`client.files`、`client.fine_tunes`……
+  `client.audio`、`client.files`、`client.fine_tunes`、`client.batches`、
+  `client.responses`……
 - 响应是类型化对象：直接读 `resp.output_text`、`resp.usage.total_tokens`，
   不再翻原始 dict。
 - 失败默认抛出类型化异常——无需手动检查 `status_code`。
@@ -42,6 +43,18 @@ dashscope SDK 是面向阿里云百炼（Model Studio / DashScope）的
   建流后中断不会自动重连或续传，由调用方处理。
 
 见[对话（Chat）](reference/chat.md)。
+
+## 批量任务与有状态 API
+
+- `client.batches` 提供 OpenAI 兼容的 Batch 工作流：上传 JSONL 文件、
+  创建折扣批量任务，轮询或 `wait` 等待结果。
+- `client.batch_chat` 保持同步对话调用形态，但请求进入折扣批量网关
+  排队，一次性返回完整结果。
+- `client.responses` 是可存储响应的 Responses API，支持 SSE 流式；
+  `client.conversations` / `client.messages` 为其维护服务端会话历史。
+- `client.fine_tunes.compress` 提交模型压缩（量化）任务。
+
+见[客户端资源](reference/resources.md)。
 
 ## WebSocket 实时语音
 
@@ -77,6 +90,19 @@ dashscope SDK 是面向阿里云百炼（Model Studio / DashScope）的
 
 见 [AgentStudio](reference/agentstudio.md)与
 [强化学习微调](reference/agentic-rl.md)。
+
+## 管控面与跨地域发现
+
+- 可选的 `dashscope.management.ManagementClient`
+  （`pip install 'dashscope[management]'`）通过 RAM OpenAPI 只读查询
+  工作空间、API Key、账单与 TokenPlan，使用阿里云 AK/STS 凭证签名，
+  而非 DashScope API Key。当前仅支持只读操作。
+- `RegionRouter` 通过探测由调用方显式提供的分地域客户端，回答
+  “哪些地域提供该模型”——仅做发现，需 `allow_cross_region=True`
+  显式开启，不做自动跨地域回退。
+
+见[管控面（RAM OpenAPI）](reference/management.md)与
+[跨地域发现](reference/region-router.md)。
 
 ## 真正的命令行
 

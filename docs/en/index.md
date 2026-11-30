@@ -27,6 +27,37 @@ and failures raise exceptions by default.
 
 Migrating existing 1.x code? See [Migrating from 1.x](migration.md).
 
+## Architecture: data plane and control plane
+
+The SDK is split into two planes with separate clients, endpoints and
+credentials. Most users only ever touch the data plane.
+
+| | Data plane (inference) | Control plane (management) |
+|---|---|---|
+| Client | `dashscope.Client` / `AsyncClient` | `dashscope.management.ManagementClient` / `AsyncManagementClient` |
+| Credentials | DashScope API key (`Authorization: Bearer …`) | Alibaba Cloud RAM AccessKey / STS, ACS3-HMAC-SHA256 signed |
+| Endpoint | `https://{workspace}.{region}.maas.aliyuncs.com` (or the shared `dashscope.aliyuncs.com` gateway) | `https://modelstudio.{region}.aliyuncs.com` |
+| Install | `pip install dashscope` | `pip install 'dashscope[management]'` |
+| Surface | Model calls and every resource under `client.*` — `chat`, `multimodal`, `embeddings`, `audio`, `images`, `videos`, `files`, `models`, `fine_tunes` (incl. `compress`), `deployments`, `batches`, `batch_chat`, `responses`, `conversations`, `messages`, `apps` | Read-only: `workspaces`, `api_keys`, `billing`, `token_plan` |
+
+Data-plane resources hang off one `Client` as typed sub-resources; sync and
+async share the same surface. `client.models.limits` and
+`client.models.permissions` answer "what can *this API key* use" within its
+own workspace; `Models.is_available(model)` checks whether a model is served
+by this client's region. The control plane answers account-level questions
+— which workspaces exist, which keys were issued, what the bill is — and
+never carries inference traffic.
+
+On top of the data plane sit two application sub-packages with their own
+entry points — `dashscope.applications.agentstudio` (managed agents) and
+`dashscope.applications.finetune` (agentic RL) — plus `RegionRouter`, which
+only *discovers* which regions serve a model across regional clients you
+supply explicitly.
+
+See [Client & Configuration](reference/client.md),
+[Management (RAM OpenAPI)](reference/management.md) and
+[Cross-Region Discovery](reference/region-router.md).
+
 ## Features
 
 <div class="grid cards" markdown>
@@ -49,6 +80,22 @@ Migrating existing 1.x code? See [Migrating from 1.x](migration.md).
     ---
 
     `native`, `openai` and `anthropic` wire protocols on the same client.
+
+-   :material-database-outline:{ .lg .middle } **Batch & stateful APIs**
+
+    ---
+
+    File-input `batches`, queued `batch_chat`, stored `responses` with
+    server-side `conversations` history, and `messages` with native
+    Anthropic content blocks.
+
+-   :material-earth:{ .lg .middle } **Control plane & discovery**
+
+    ---
+
+    Read-only `ManagementClient` (workspaces / API keys / billing /
+    TokenPlan, RAM credentials) and `RegionRouter` for explicit
+    cross-region model discovery.
 
 -   :material-waveform:{ .lg .middle } **Text-like streaming**
 

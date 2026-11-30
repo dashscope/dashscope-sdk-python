@@ -96,6 +96,21 @@ Each section lists the sync and async classes and their response models.
 
 `client.models` — the model catalog.
 
+`client.models.limits` and `client.models.permissions` are **data-plane** reads
+scoped to the API key's own workspace: `limits.get(model)` returns the model's
+quotas, `permissions.get(model, authorization_scope="AUTHORIZED")` the granted
+flags (the default AUTHORIZABLE lists what *can* be authorized), and
+`Models.is_available(model)` checks the catalog of this client's region only.
+They authenticate with the DashScope API key like every other resource.
+Account-wide questions — which workspaces exist, which keys were issued —
+belong to the control plane (`dashscope.management.ManagementClient`, RAM
+credentials); see [Management (RAM OpenAPI)](management.md).
+
+??? example "Full runnable example: model_limits.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/models/model_limits.py"
+    ```
+
 ::: dashscope.resources.models.Models
 
 ::: dashscope.resources.models.AsyncModels
@@ -151,6 +166,11 @@ Each section lists the sync and async classes and their response models.
 ## Deployments
 
 `client.deployments` — model deployments.
+
+!!! note "PTU is deferred"
+    Passing `plan="ptu"`, `ptu_capacity` or `pre_paid_info` (directly or via
+    `extra_body`) raises `ValueError`: PTU throughput reservation is not
+    available in this release.
 
 ::: dashscope.resources.deployments.Deployments
 
@@ -276,6 +296,11 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 
 ## Batch Chat
 
+??? example "Full runnable example: batch_chat.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/batch/batch_chat.py"
+    ```
+
 ::: dashscope.resources.batch_chat.BatchChatCompletions
 
 ::: dashscope.resources.batch_chat.AsyncBatchChatCompletions
@@ -285,6 +310,11 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 ::: dashscope.resources.batch_chat.AsyncBatchChat
 
 ## Batches
+
+??? example "Full runnable example: batch_jobs.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/batch/batch_jobs.py"
+    ```
 
 ::: dashscope.resources.batches.BatchFile
 
@@ -314,6 +344,11 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 
 ## Conversations
 
+??? example "Full runnable example: conversations.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/responses/conversations.py"
+    ```
+
 ::: dashscope.resources.conversations.ConversationItemList
 
 ::: dashscope.resources.conversations.ConversationItems
@@ -325,6 +360,11 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 ::: dashscope.resources.conversations.AsyncConversations
 
 ## Fine Tunes Compress
+
+??? example "Full runnable example: compress.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/fine_tuning/compress.py"
+    ```
 
 ::: dashscope.resources.fine_tunes_compress.CompressError
 
@@ -354,6 +394,11 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 
 ## Messages
 
+??? example "Full runnable example: anthropic_messages.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/messages/anthropic_messages.py"
+    ```
+
 ::: dashscope.resources.messages.MessageStream
 
 ::: dashscope.resources.messages.AsyncMessageStream
@@ -363,6 +408,11 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 ::: dashscope.resources.messages.AsyncMessages
 
 ## Responses
+
+??? example "Full runnable example: responses.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/responses/responses.py"
+    ```
 
 ::: dashscope.resources.responses.InputItemList
 

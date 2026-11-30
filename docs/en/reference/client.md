@@ -10,6 +10,14 @@ configuration and module-level helpers.
     `AsyncClient` mirrors the sync surface except the duplex audio
     WebSocket sessions, which remain sync-only.
 
+!!! note "Data plane only"
+    `Client` / `AsyncClient` are the **data-plane** entry points — model calls
+    and the resources under `client.*`, authenticated with a DashScope API
+    key. Account-level reads (workspaces, API keys, billing, TokenPlan) live
+    on the control plane in `dashscope.management.ManagementClient`, signed
+    with RAM credentials — see [Management (RAM OpenAPI)](management.md).
+    The two clients share nothing: separate endpoints, separate credentials.
+
 ## Clients
 
 ::: dashscope.client.Client

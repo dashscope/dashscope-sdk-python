@@ -10,7 +10,8 @@ Model Studio (DashScope). Highlights:
 
 - One `Client()` holds a keep-alive connection pool shared by every resource.
 - Capabilities hang off the client as typed namespaces: `client.chat`,
-  `client.images`, `client.audio`, `client.files`, `client.fine_tunes`, …
+  `client.images`, `client.audio`, `client.files`, `client.fine_tunes`,
+  `client.batches`, `client.responses`, …
 - Responses are typed objects: read `resp.output_text` and
   `resp.usage.total_tokens` instead of digging through raw dicts.
 - Failures raise typed exceptions by default — no manual `status_code` checks.
@@ -45,6 +46,20 @@ See [Protocols](reference/protocols.md).
   in the caller.
 
 See [Chat](reference/chat.md).
+
+## Batch jobs and stateful APIs
+
+- `client.batches` is the OpenAI-compatible batch workflow: upload a
+  JSONL file, create a discounted bulk job, then poll or `wait` for results.
+- `client.batch_chat` keeps the synchronous chat call shape but queues on
+  a discounted batch gateway and returns the complete result at once.
+- `client.responses` is the stored-response Responses API with SSE
+  streaming; `client.conversations` / `client.messages` keep server-side
+  conversation history for it.
+- `client.fine_tunes.compress` submits model compression (quantization)
+  jobs.
+
+See [Client Resources](reference/resources.md).
 
 ## Realtime voice over WebSocket
 
@@ -84,6 +99,19 @@ See [Devkit](reference/devkit.md).
 
 See [AgentStudio](reference/agentstudio.md) and
 [Agentic RL](reference/agentic-rl.md).
+
+## Management plane and cross-region discovery
+
+- Optional `dashscope.management.ManagementClient`
+  (`pip install 'dashscope[management]'`) reads workspaces, API keys,
+  billing and TokenPlan over the RAM OpenAPI, signed with Alibaba Cloud
+  AK/STS credentials instead of the DashScope API key. Read-only for now.
+- `RegionRouter` answers "which regions serve this model" by probing
+  per-region clients you supply explicitly — discovery only, opt-in via
+  `allow_cross_region=True`, no automatic cross-region fallback.
+
+See [Management](reference/management.md) and
+[Cross-Region Discovery](reference/region-router.md).
 
 ## A real command line
 

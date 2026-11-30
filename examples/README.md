@@ -108,6 +108,13 @@ Uniform style: `client = dashscope.Client()` (reads the key from the `DASHSCOPE_
 | `fine_tuning/fine_tunes.py` | Fine-tune jobs: list / get, create / wait / delete (uncomment to run) |
 | `fine_tuning/reinforcement_learning.py` | Agentic RL: list / get jobs; register functions -> upload data -> create / wait / delete (uncomment to run) |
 | `models/models.py` | Model list and get |
+| `models/model_limits.py` | Model limits & permissions: read-only quota / authorization state for the current region and workspace |
+| `batch/batch_jobs.py` | Batch (file input): list batch files / jobs; full upload -> create -> wait -> download lifecycle (uncomment to run) |
+| `batch/batch_chat.py` | Batch Chat: queued, synchronous, discounted single-request chat through the batch gateway |
+| `responses/responses.py` | Responses API: stored responses, multi-turn via `previous_response_id`, SSE streaming |
+| `responses/conversations.py` | Conversations: server-side history for the Responses API |
+| `messages/anthropic_messages.py` | Anthropic Messages: native typed content blocks and SSE streaming via `client.messages` |
+| `fine_tuning/compress.py` | Model compression (quantization): list templates; compress-job lifecycle (uncomment to run) |
 
 ## 02_advanced_engineering — Advanced engineering
 
@@ -116,6 +123,8 @@ Uniform style: `client = dashscope.Client()` (reads the key from the `DASHSCOPE_
 | `local_mock_debugging.py` | Injects `httpx.MockTransport` to run the success path and the error paths (400 / throttling / content safety) offline at zero cost; swap `_mock_client()` for `dashscope.Client()` to hit the real gateway | No |
 | `client_side_cache.py` | Client-side semantic cache: embeddings + cosine similarity catch repeat / near-repeat questions; a hit returns immediately without calling the model, saving tokens directly | Yes (only on cache miss) |
 | `circuit_breaker_retry.py` | Circuit breaker + multi-region disaster recovery: on top of the SDK's built-in Retry-After backoff, per-region CLOSED/OPEN/HALF_OPEN breaking with automatic failover; the demo uses mock transports (primary region 503, secondary 200) and runs offline | No |
+| `management_client.py` | Control plane: read-only RAM OpenAPI queries via `ManagementClient` (workspaces / API keys / billing / TokenPlan). Needs `pip install 'dashscope[management]'` and Alibaba Cloud AK/STS credentials — not a DashScope API key | Yes |
+| `region_router.py` | Cross-region discovery: which regions serve a model, via `RegionRouter` over explicit per-region `Client`s. Discovery only — no inference routing, no automatic fallback | Yes |
 
 ## 03_agent_recipes — Agent recipes
 

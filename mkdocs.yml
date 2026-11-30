@@ -126,6 +126,8 @@ plugins:
             Protocols: 协议适配器
             AgentStudio: 托管智能体（AgentStudio）
             Agentic RL: 强化学习微调
+            Management (RAM OpenAPI): 管控面（RAM OpenAPI）
+            Cross-Region Discovery: 跨地域发现
             Types: 类型（Types）
             Errors: 错误（Errors）
             Devkit: 开发工具
@@ -196,6 +198,8 @@ nav:
       - Protocols: reference/protocols.md
       - AgentStudio: reference/agentstudio.md
       - Agentic RL: reference/agentic-rl.md
+      - Management (RAM OpenAPI): reference/management.md
+      - Cross-Region Discovery: reference/region-router.md
       - Types: reference/types.md
       - Errors: reference/errors.md
       - Devkit: reference/devkit.md

@@ -9,6 +9,13 @@ description: "dashscope Client、AsyncClient、Config、Settings 与模块级辅
     `AsyncClient` 镜像同步接口，但双工语音 WebSocket 会话
     除外——它们仅支持同步。
 
+!!! note "仅数据面"
+    `Client` / `AsyncClient` 是**数据面**入口——模型调用及 `client.*` 下的资源，
+    使用 DashScope API Key 鉴权。账号层面的查询（工作空间、API Key、账单、
+    TokenPlan）位于管控面的 `dashscope.management.ManagementClient`，使用 RAM
+    凭证签名——见[管控面（RAM OpenAPI）](management.md)。两个客户端互不共享：
+    端点与凭证都各自独立。
+
 ## 客户端
 
 ::: dashscope.client.Client

@@ -26,6 +26,31 @@ dashscope SDK 是类型化、资源式客户端——`dashscope.Client()`——�
 
 迁移既有 1.x 代码？见[从 1.x 迁移](migration.md)。
 
+## 架构：数据面与管控面
+
+SDK 分为两个面，各自拥有独立的客户端、端点与凭证。绝大多数用户只会接触数据面。
+
+| | 数据面（推理） | 管控面（管理） |
+|---|---|---|
+| 客户端 | `dashscope.Client` / `AsyncClient` | `dashscope.management.ManagementClient` / `AsyncManagementClient` |
+| 凭证 | DashScope API Key（`Authorization: Bearer …`） | 阿里云 RAM AccessKey / STS，ACS3-HMAC-SHA256 签名 |
+| 端点 | `https://{workspace}.{region}.maas.aliyuncs.com`（或共享网关 `dashscope.aliyuncs.com`） | `https://modelstudio.{region}.aliyuncs.com` |
+| 安装 | `pip install dashscope` | `pip install 'dashscope[management]'` |
+| 覆盖范围 | 模型调用及 `client.*` 下的全部资源——`chat`、`multimodal`、`embeddings`、`audio`、`images`、`videos`、`files`、`models`、`fine_tunes`（含 `compress`）、`deployments`、`batches`、`batch_chat`、`responses`、`conversations`、`messages`、`apps` | 只读：`workspaces`、`api_keys`、`billing`、`token_plan` |
+
+数据面资源以类型化子资源的形式挂在一个 `Client` 上，同步与异步接口一致。
+`client.models.limits` 与 `client.models.permissions` 回答的是「**这把 API Key**
+在当前工作空间能用什么」；`Models.is_available(model)` 判断模型是否由当前客户端
+所在地域提供。管控面回答的是账号层面的问题——有哪些工作空间、签发了哪些
+Key、账单多少——且不承载任何推理流量。
+
+在数据面之上还有两个带独立入口的应用子包——`dashscope.applications.agentstudio`
+（托管智能体）与 `dashscope.applications.finetune`（智能体强化学习）；
+`RegionRouter` 则只在你显式提供的分地域客户端之间*发现*「哪些地域提供该模型」。
+
+见[客户端与配置](reference/client.md)、[管控面（RAM OpenAPI）](reference/management.md)
+与[跨地域发现](reference/region-router.md)。
+
 ## 特性
 
 <div class="grid cards" markdown>
@@ -48,6 +73,20 @@ dashscope SDK 是类型化、资源式客户端——`dashscope.Client()`——�
     ---
 
     同一个客户端支持 `native`、`openai`、`anthropic` 三种传输协议。
+
+-   :material-database-outline:{ .lg .middle } **批量与有状态 API**
+
+    ---
+
+    文件输入的 `batches`、排队执行的 `batch_chat`、可存储的 `responses`
+    与服务端历史 `conversations`，以及原生内容块的 `messages`。
+
+-   :material-earth:{ .lg .middle } **管控面与跨地域发现**
+
+    ---
+
+    只读的 `ManagementClient`（工作空间 / API Key / 账单 / TokenPlan，RAM 凭证）
+    与用于显式跨地域模型发现的 `RegionRouter`。
 
 -   :material-waveform:{ .lg .middle } **像读文本一样的流式**
 
