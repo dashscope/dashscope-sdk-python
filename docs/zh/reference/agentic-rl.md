@@ -9,6 +9,9 @@ description: "Agentic RL 微调 API 参考：提交入口与 reward/rollout 编�
 [资源](resources.md#reinforcement-learning)）；本页覆盖本地提交入口
 与 reward / rollout 组件的编写 API。
 
+编写 API 随基础安装即可使用；运行 reward/rollout 函数服务器或导出
+OpenTelemetry 链路需额外安装：`pip install "dashscope[agentic-rl]"`。
+
 ## 提交入口
 
 ::: dashscope.applications.finetune.agentic_rl.AgenticRL
