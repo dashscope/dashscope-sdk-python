@@ -12,11 +12,11 @@ ALIBABA_CLOUD_ACCESS_KEY_SECRET (or pass access_key_id=... explicitly).
 
 try:
     from dashscope.management import ManagementClient
-except ImportError:
+except ImportError as exc:
     raise SystemExit(
         "This example needs the optional management extra: "
         "pip install 'dashscope[management]'",
-    )
+    ) from exc
 
 
 if __name__ == "__main__":
