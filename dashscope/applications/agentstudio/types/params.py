@@ -54,6 +54,106 @@ def _resolve_model(
 
 
 # ===========================================================================
+# Dynamic Workflows
+# ===========================================================================
+
+
+class DynamicWorkflowCreateParams(BaseModel):
+    """Create and publish a Workflow with optional input constraints."""
+
+    _fields = ("name", "script", "description", "input_schema")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        name: str,
+        script: str,
+        description: Optional[str] = None,
+        input_schema: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            name=name,
+            script=script,
+            description=description,
+            input_schema=(
+                dict(input_schema) if input_schema is not None else None
+            ),
+        )
+
+
+class DynamicWorkflowUpdateParams(BaseModel):
+    """Partial update, preserving explicit None for fields that can be cleared."""
+
+    _fields = ("name", "script", "description", "input_schema")
+
+    def __init__(
+        self,
+        *,
+        name: Optional[str] = None,
+        script: Optional[str] = None,
+        description: Any = _NOT_GIVEN,
+        input_schema: Any = _NOT_GIVEN,
+    ) -> None:
+        self._description_given = description is not _NOT_GIVEN
+        self._input_schema_given = input_schema is not _NOT_GIVEN
+        super().__init__(
+            name=name,
+            script=script,
+            description=description if self._description_given else None,
+            input_schema=(
+                dict(input_schema)
+                if self._input_schema_given and input_schema is not None
+                else None
+            ),
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        body = super().to_dict()
+        if self._description_given and self.description is None:
+            body["description"] = None
+        if self._input_schema_given and self.input_schema is None:
+            body["input_schema"] = None
+        return body
+
+
+class DynamicWorkflowVersionListParams(BaseModel):
+    """Cursor pagination for published Workflow versions."""
+
+    _fields = ("limit", "page")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        limit: Optional[int] = None,
+        page: Optional[str] = None,
+    ) -> None:
+        super().__init__(limit=limit, page=page)
+
+
+class DynamicWorkflowListParams(BaseModel):
+    """List definitions; the server excludes archived Workflows by default."""
+
+    _fields = ("limit", "page", "include_archived")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        limit: Optional[int] = None,
+        page: Optional[str] = None,
+        include_archived: Optional[bool] = None,
+    ) -> None:
+        super().__init__(
+            limit=limit,
+            page=page,
+            include_archived=(
+                str(include_archived).lower()
+                if include_archived is not None
+                else None
+            ),
+        )
+
+
+# ===========================================================================
 # Agents
 # ===========================================================================
 

@@ -12,6 +12,7 @@ from dashscope.applications.agentstudio.types import (
     Credential,
     Deployment,
     DeploymentRun,
+    DynamicWorkflow,
     Environment,
     File,
     Memory,
@@ -38,6 +39,10 @@ from dashscope.applications.agentstudio.types import (
 
 def _coerce_agent(payload: Mapping[str, Any]) -> Agent:
     return Agent(**dict(payload))
+
+
+def _coerce_dynamic_workflow(payload: Mapping[str, Any]) -> DynamicWorkflow:
+    return DynamicWorkflow(**dict(payload))
 
 
 def _coerce_agent_version(payload: Mapping[str, Any]) -> AgentVersion:

@@ -145,6 +145,15 @@ setuptools.setup(
             "alibabacloud_credentials>=1.0.0",
             "alibabacloud_openapi_util>=0.2.0",
         ],
+        # Agentic RL reward/rollout function server and OTel observability
+        # (dashscope.applications.finetune.reinforcement). Kept out of the
+        # core install so inference-only users avoid the server/telemetry
+        # dependency tree.
+        "agentic-rl": [
+            "fastapi>=0.100",
+            "uvicorn>=0.20",
+            "opentelemetry-sdk>=1.20",
+        ],
     },
     zip_safe=False,
     cmdclass=cmdclass,

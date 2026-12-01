@@ -11,6 +11,57 @@ mirrors the HTTP calls with `await`; the WebSocket speech synthesis and
 file recognition examples below are sync-only. Response fields are typed —
 the [API Reference](../reference/client.md) documents each one.
 
+## Dynamic Workflows
+
+AgentStudio manages published JavaScript Workflow definitions. Configure a workspace
+with `DASHSCOPE_WORKSPACE`; `DASHSCOPE_AGENTSTUDIO_URL` optionally overrides its endpoint.
+
+```python
+from dashscope import Client
+
+with Client() as client:
+    studio = client.agentstudio
+    workflow = studio.dynamic_workflows.create(
+        name="echo-workflow",
+        script=(
+            "export const meta={name:'echo-workflow'}; "
+            "return {value:args.value};"
+        ),
+        input_schema={"type": "object"},
+    )
+    try:
+        # Omitted script and input_schema stay unchanged.
+        studio.dynamic_workflows.update(workflow.id, description="Echo")
+        studio.dynamic_workflows.update(
+            workflow.id, description=None, input_schema=None,
+        )
+        latest = studio.dynamic_workflows.retrieve(workflow.id)
+        fixed = studio.dynamic_workflows.retrieve_version(workflow.id, 1)
+        print("latest:", latest.version, "fixed:", fixed.version)
+        for item in studio.dynamic_workflows.list(
+            limit=10, include_archived=False,
+        ):
+            print(item.id, item.version)
+        for item in studio.dynamic_workflows.list_versions(workflow.id, limit=10):
+            print(item.version)
+    finally:
+        studio.dynamic_workflows.archive(workflow.id)
+```
+
+Creation publishes version 1; updates publish immutable versions. Omitted fields
+stay unchanged, `None` clears description/input constraints, and `{}` also clears
+input constraints. An empty update leaves the version unchanged. Both list methods
+auto-paginate; definition lists support `include_archived`, and list items retain
+their script and input schema. Archived definitions and versions remain readable.
+`AsyncClient.agentstudio` provides the same operations with `await` and `async for`.
+
+Agent configuration uses independent `multiagent.workflows` and
+`multiagent.reuse_workflows` permission switches. Bind existing Workflows by ID and
+fixed version; Agent Workflow tools initiate execution. See the [AgentStudio
+reference](../reference/agentstudio.md) and the complete
+[Dynamic Workflow recipe](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_dynamic_workflows.py),
+which binds version 1 to an Agent and archives both dedicated resources in `finally`.
+
 ## Multimodal understanding
 
 ```python

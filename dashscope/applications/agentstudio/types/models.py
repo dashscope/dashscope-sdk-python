@@ -447,6 +447,76 @@ class MultiAgentRosterEntry(BaseModel):
         super().__init__(**kwargs)
 
 
+class WorkflowResourceReference(BaseModel):
+    """An Agent or Workflow reference pinned to a positive integer version."""
+
+    _fields = ("id", "version")
+
+
+class WorkflowInlineAgentsConfig(BaseModel):
+    """Permission to use the Session's default Agent in an inline script."""
+
+    _fields = ("type",)
+
+
+class WorkflowConfig(BaseModel):
+    """Inline Workflow permissions; omitted settings use server defaults."""
+
+    _fields = ("type", "inline_agents", "predefined_agents")
+
+    def __init__(self, **kwargs: Any) -> None:
+        inline_agents = kwargs.get("inline_agents")
+        if isinstance(inline_agents, Mapping):
+            kwargs["inline_agents"] = WorkflowInlineAgentsConfig(
+                **dict(inline_agents),
+            )
+        agents = kwargs.get("predefined_agents")
+        if isinstance(agents, list):
+            kwargs["predefined_agents"] = [
+                WorkflowResourceReference(**dict(agent))
+                if isinstance(agent, Mapping)
+                else agent
+                for agent in agents
+            ]
+        super().__init__(**kwargs)
+
+
+class ReuseWorkflowsConfig(BaseModel):
+    """Permission to reuse the listed published Workflow versions."""
+
+    _fields = ("type", "workflows")
+
+    def __init__(self, **kwargs: Any) -> None:
+        workflows = kwargs.get("workflows")
+        if isinstance(workflows, list):
+            kwargs["workflows"] = [
+                WorkflowResourceReference(**dict(workflow))
+                if isinstance(workflow, Mapping)
+                else workflow
+                for workflow in workflows
+            ]
+        super().__init__(**kwargs)
+
+
+class DynamicWorkflow(BaseModel):
+    """A published definition, including script and input_schema in lists."""
+
+    _fields = (
+        "id",
+        "type",
+        "name",
+        "description",
+        "status",
+        "archived",
+        "version",
+        "script",
+        "input_schema",
+        "created_at",
+        "updated_at",
+        "request_id",
+    )
+
+
 class MultiAgentConfig(BaseModel):
     """Multi-agent coordinator config (the ``multiagent`` field).
 
@@ -458,7 +528,7 @@ class MultiAgentConfig(BaseModel):
     a session is created; changes only affect new sessions.
     """
 
-    _fields = ("type", "agents")
+    _fields = ("type", "agents", "workflows", "reuse_workflows")
 
     def __init__(self, **kwargs: Any) -> None:
         if not kwargs.get("type"):
@@ -475,6 +545,14 @@ class MultiAgentConfig(BaseModel):
             ]
         elif agents is None:
             kwargs["agents"] = []
+        workflows = kwargs.get("workflows")
+        if isinstance(workflows, Mapping):
+            kwargs["workflows"] = WorkflowConfig(**dict(workflows))
+        reuse_workflows = kwargs.get("reuse_workflows")
+        if isinstance(reuse_workflows, Mapping):
+            kwargs["reuse_workflows"] = ReuseWorkflowsConfig(
+                **dict(reuse_workflows),
+            )
         super().__init__(**kwargs)
 
 

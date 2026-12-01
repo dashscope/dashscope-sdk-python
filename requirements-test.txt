@@ -18,3 +18,7 @@ tomli>=2.0; python_version < "3.11"
 # Optional [management] extra exercised by the ManagementClient tests
 alibabacloud_credentials>=1.0.0
 alibabacloud_openapi_util>=0.2.0
+# Optional [agentic-rl] extra exercised by the RL server/observability tests
+fastapi>=0.100
+uvicorn>=0.20
+opentelemetry-sdk>=1.20

@@ -128,9 +128,10 @@ export DASHSCOPE_API_KEY="sk-..."
 pip install -U dashscope
 ```
 
-基础安装覆盖 SDK API 调用、`dashscope` CLI、Agentic RL 微调与本地
-分词器。可选 extras 用于配置交互式 AI 助手，例如
-`pip install "dashscope[expert]"`（见
+基础安装覆盖 SDK API 调用、`dashscope` CLI、Agentic RL 任务提交与
+reward/rollout 编写、本地分词器。RL 函数服务器与 OpenTelemetry 链路
+追踪需 `pip install "dashscope[agentic-rl]"`。可选 extras 还用于配置
+交互式 AI 助手，例如 `pip install "dashscope[expert]"`（见
 [SDK 专家（AgenticX）](guides/expert.md)）。
 
 ## 示例

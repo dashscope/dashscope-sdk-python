@@ -51,6 +51,11 @@ from .pagination import (
     CursorPage,
 )
 from .types import (
+    DynamicWorkflow,
+    WorkflowResourceReference,
+    WorkflowInlineAgentsConfig,
+    WorkflowConfig,
+    ReuseWorkflowsConfig,
     Memory,
     MemoryStore,
     MemoryVersion,
@@ -70,6 +75,10 @@ from .types import (
     user_tool_result,
 )
 from .types.params import (
+    DynamicWorkflowCreateParams,
+    DynamicWorkflowUpdateParams,
+    DynamicWorkflowListParams,
+    DynamicWorkflowVersionListParams,
     AgentCreateParams,
     AgentUpdateParams,
     SessionCreateParams,
@@ -84,6 +93,9 @@ from .types.params import (
     WebhookEventListParams,
 )
 from .constants import (
+    DynamicWorkflowType,
+    DynamicWorkflowStatus,
+    WorkflowPermissionType,
     PermissionPolicyType,
     SSEEventType,
     SessionStatus,
@@ -95,6 +107,18 @@ from .constants import (
 )
 
 __all__ = [
+    "DynamicWorkflow",
+    "WorkflowResourceReference",
+    "WorkflowInlineAgentsConfig",
+    "WorkflowConfig",
+    "ReuseWorkflowsConfig",
+    "DynamicWorkflowCreateParams",
+    "DynamicWorkflowUpdateParams",
+    "DynamicWorkflowListParams",
+    "DynamicWorkflowVersionListParams",
+    "DynamicWorkflowType",
+    "DynamicWorkflowStatus",
+    "WorkflowPermissionType",
     # client
     "Client",
     "AsyncClient",

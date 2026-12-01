@@ -28,10 +28,11 @@ DashScope Python SDK 是[阿里云百炼（Model Studio）](https://help.aliyun.
 pip install -U dashscope
 ```
 
-基础安装包含 SDK API 调用、`dashscope` CLI 命令、Agentic RL 微调和本地 tokenizer，要求 Python 3.9+。可选功能组用于配置由 `dashscope-agenticx` 提供的 AI 助手；助手要求 Python 3.10+：
+基础安装包含 SDK API 调用、`dashscope` CLI 命令、Agentic RL 任务提交与 reward/rollout 编写、本地 tokenizer，要求 Python 3.9+。可选功能组用于配置由 `dashscope-agenticx` 提供的 AI 助手；助手要求 Python 3.10+：
 
 | Extra | 提供的能力 | 安装命令 |
 |-------|----------|---------|
+| `agentic-rl` | Agentic RL reward/rollout 函数服务器与 OpenTelemetry 链路追踪 | `pip install "dashscope[agentic-rl]"` |
 | `expert` | 交互式 AI 助手（DashScope SDK Expert） | `pip install "dashscope[expert]"` |
 | `expert-openai` | 让助手使用 OpenAI 兼容的模型服务方 | `pip install "dashscope[expert-openai]"` |
 | `expert-anthropic` | 让助手使用 Anthropic 模型服务方 | `pip install "dashscope[expert-anthropic]"` |

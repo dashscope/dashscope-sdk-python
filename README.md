@@ -28,10 +28,11 @@ The DashScope Python SDK is the official client for [Alibaba Cloud Model Studio 
 pip install -U dashscope
 ```
 
-The base install covers SDK API calls, the `dashscope` CLI command, Agentic RL fine-tuning and the local tokenizer. Python 3.9+ is required. Optional feature groups configure the AI assistant provided by `dashscope-agenticx`; the assistant requires Python 3.10+:
+The base install covers SDK API calls, the `dashscope` CLI command, Agentic RL job submission and reward/rollout authoring, and the local tokenizer. Python 3.9+ is required. Optional feature groups configure the AI assistant provided by `dashscope-agenticx`; the assistant requires Python 3.10+:
 
 | Extra | Provides | Install |
 |-------|----------|---------|
+| `agentic-rl` | Agentic RL reward/rollout function server and OpenTelemetry tracing | `pip install "dashscope[agentic-rl]"` |
 | `expert` | Interactive AI assistant (DashScope SDK Expert) | `pip install "dashscope[expert]"` |
 | `expert-openai` | Run the assistant on an OpenAI-compatible model provider | `pip install "dashscope[expert-openai]"` |
 | `expert-anthropic` | Run the assistant on an Anthropic model provider | `pip install "dashscope[expert-anthropic]"` |
