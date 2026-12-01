@@ -260,7 +260,7 @@ def _upload_form(file_path: str, description: Optional[str]):
 def _require_file_id(file_id: str) -> None:
     # An empty id would collapse the path to "/files/", silently hitting
     # the list endpoint (or a confusing gateway error); fail locally.
-    if not file_id or not file_id.strip():
+    if not isinstance(file_id, str) or not file_id.strip():
         raise ValueError("file_id must be a non-empty string")
 
 

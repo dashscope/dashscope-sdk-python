@@ -257,6 +257,34 @@ async def test_async_files_get_delete_empty_file_id_rejected_locally():
     await client.aclose()
 
 
+@pytest.mark.parametrize("file_id", [123, None])
+def test_files_get_delete_non_string_file_id_rejected_locally(file_id):
+    # A non-str id must fail with ValueError before .strip() is ever
+    # attempted (previously raised AttributeError) or any request is sent.
+    def _no_wire(request):
+        raise AssertionError("guard must reject before any request")
+
+    client = _make_client(_no_wire)
+    for call in (client.files.get, client.files.delete):
+        with pytest.raises(ValueError, match="file_id"):
+            call(file_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("file_id", [123, None])
+async def test_async_files_get_delete_non_string_file_id_rejected_locally(
+    file_id,
+):
+    def _no_wire(request):
+        raise AssertionError("guard must reject before any request")
+
+    client = _make_async_client(_no_wire)
+    for call in (client.files.get, client.files.delete):
+        with pytest.raises(ValueError, match="file_id"):
+            await call(file_id)
+    await client.aclose()
+
+
 def test_files_get_other_bad_request_stays_bad_request():
     # Only a "not found"/"not exist" message is reclassified; any other
     # InvalidParameter (a genuinely malformed request) stays BadRequestError.
