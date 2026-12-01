@@ -90,6 +90,9 @@ and `include_archived`; `list_versions` accepts `limit` and `page`. Both
 return auto-paginating cursor pages. `AsyncClient.dynamic_workflows`
 provides the same operations asynchronously.
 
+See the [Dynamic Workflow recipe](../guides/recipes.md#dynamic-workflows)
+for a runnable lifecycle example and an Agent fixed-version binding example.
+
 ::: dashscope.applications.agentstudio.resources.dynamic_workflows.DynamicWorkflows
 
 ::: dashscope.applications.agentstudio.resources.dynamic_workflows.AsyncDynamicWorkflows

@@ -10,6 +10,55 @@ description: "dashscope 各能力的即抄即用示例：多模态、图像、�
 示例仅支持同步客户端。响应字段均为类型化对象，
 [API 参考](../reference/client.md)逐一说明。
 
+## Dynamic Workflow
+
+AgentStudio 管理已发布的 JavaScript Workflow 定义。通过 `DASHSCOPE_WORKSPACE`
+指定工作空间，可用 `DASHSCOPE_AGENTSTUDIO_URL` 覆盖其接口地址。
+
+```python
+from dashscope import Client
+
+with Client() as client:
+    studio = client.agentstudio
+    workflow = studio.dynamic_workflows.create(
+        name="echo-workflow",
+        script=(
+            "export const meta={name:'echo-workflow'}; "
+            "return {value:args.value};"
+        ),
+        input_schema={"type": "object"},
+    )
+    try:
+        # 省略的 script 和 input_schema 保持原值。
+        studio.dynamic_workflows.update(workflow.id, description="Echo")
+        studio.dynamic_workflows.update(
+            workflow.id, description=None, input_schema=None,
+        )
+        latest = studio.dynamic_workflows.retrieve(workflow.id)
+        fixed = studio.dynamic_workflows.retrieve_version(workflow.id, 1)
+        print("latest:", latest.version, "fixed:", fixed.version)
+        for item in studio.dynamic_workflows.list(
+            limit=10, include_archived=False,
+        ):
+            print(item.id, item.version)
+        for item in studio.dynamic_workflows.list_versions(workflow.id, limit=10):
+            print(item.version)
+    finally:
+        studio.dynamic_workflows.archive(workflow.id)
+```
+
+创建即发布版本 1，更新产生新的不可变版本。更新时省略字段表示保留原值，
+`None` 可清空描述或输入约束，`{}` 也可清空输入约束，空更新不增加版本。
+两种列表均支持自动翻页，定义列表支持 `include_archived`，列表项包含完整脚本
+和输入约束。归档后仍可读取详情和固定版本。`AsyncClient.agentstudio` 提供对应
+异步操作，使用 `await` 和 `async for`。
+
+Agent 配置中的 `multiagent.workflows` 和 `multiagent.reuse_workflows` 是独立权限开关。
+既有 Workflow 通过 ID 和固定版本绑定，实际执行由 Agent 的 Workflow 工具发起。
+参见 [AgentStudio API 参考](../reference/agentstudio.md) 和完整的
+[Dynamic Workflow 示例](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_dynamic_workflows.py)：
+示例将版本 1 绑定到 Agent，并在 `finally` 中归档两个专用资源。
+
 ## 多模态理解
 
 ```python

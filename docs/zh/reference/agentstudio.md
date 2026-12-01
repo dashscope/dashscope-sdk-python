@@ -107,6 +107,9 @@ agent = client.agents.create(
 修改 Agent 时需完整发送要保留的 `multiagent` 配置，并在新 Session 中
 使用更新后的 Agent 版本。
 
+可运行的管理流程及 Agent 固定版本绑定示例见
+[Dynamic Workflow 指南](../guides/recipes.md#dynamic-workflow)。
+
 ::: dashscope.applications.agentstudio.resources.dynamic_workflows.DynamicWorkflows
 
 ::: dashscope.applications.agentstudio.resources.dynamic_workflows.AsyncDynamicWorkflows
