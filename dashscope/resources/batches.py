@@ -462,7 +462,7 @@ def _endpoint_base(config: Config) -> str:
 
 
 def _require_file_id(file_id: str) -> str:
-    if not file_id or not file_id.strip():
+    if not isinstance(file_id, str) or not file_id.strip():
         raise ValueError("file_id must be a non-empty string")
     # Percent-encode so a '/', '?' or '#' inside the id cannot retarget
     # the request to another path or query.
@@ -669,7 +669,7 @@ def _parse_batch_list(
 
 
 def _require_batch_id(batch_id: str) -> str:
-    if not batch_id or not batch_id.strip():
+    if not isinstance(batch_id, str) or not batch_id.strip():
         raise ValueError("batch_id must be a non-empty string")
     # Percent-encode so a '/', '?' or '#' inside the id cannot retarget
     # the request to another path or query.

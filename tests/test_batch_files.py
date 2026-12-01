@@ -444,6 +444,22 @@ def test_empty_file_id_rejected_locally(file_id):
     client.close()
 
 
+@pytest.mark.parametrize("file_id", [123, None])
+def test_non_string_file_id_rejected_locally(file_id):
+    def _no_wire(request):
+        raise AssertionError("guard must reject before any request")
+
+    client = _make_client(_no_wire)
+    for call in (
+        client.batches.files.get,
+        client.batches.files.delete,
+        client.batches.files.content,
+    ):
+        with pytest.raises(ValueError, match="file_id"):
+            call(file_id)
+    client.close()
+
+
 def test_file_id_percent_encoded_in_path():
     seen = []
 
@@ -798,6 +814,22 @@ async def test_async_empty_file_id_rejected_locally():
     client = _make_async_client(lambda r: httpx.Response(200, json=_FILE_BODY))
     with pytest.raises(ValueError, match="file_id"):
         await client.batches.files.get("")
+    await client.aclose()
+
+
+@pytest.mark.parametrize("file_id", [123, None])
+async def test_async_non_string_file_id_rejected_locally(file_id):
+    def _no_wire(request):
+        raise AssertionError("guard must reject before any request")
+
+    client = _make_async_client(_no_wire)
+    for call in (
+        client.batches.files.get,
+        client.batches.files.delete,
+        client.batches.files.content,
+    ):
+        with pytest.raises(ValueError, match="file_id"):
+            await call(file_id)
     await client.aclose()
 
 

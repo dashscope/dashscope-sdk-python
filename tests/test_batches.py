@@ -336,6 +336,18 @@ def test_empty_batch_id_rejected_locally(batch_id):
     client.close()
 
 
+@pytest.mark.parametrize("batch_id", [123, None])
+def test_non_string_batch_id_rejected_locally(batch_id):
+    def _no_wire(request):
+        raise AssertionError("guard must reject before any request")
+
+    client = _make_client(_no_wire)
+    for call in (client.batches.get, client.batches.cancel):
+        with pytest.raises(ValueError, match="batch_id"):
+            call(batch_id)
+    client.close()
+
+
 def test_batch_id_percent_encoded_in_path():
     seen = []
 
@@ -1035,4 +1047,16 @@ async def test_async_empty_batch_id_rejected_locally():
     )
     with pytest.raises(ValueError, match="batch_id"):
         await client.batches.get("")
+    await client.aclose()
+
+
+@pytest.mark.parametrize("batch_id", [123, None])
+async def test_async_non_string_batch_id_rejected_locally(batch_id):
+    def _no_wire(request):
+        raise AssertionError("guard must reject before any request")
+
+    client = _make_async_client(_no_wire)
+    for call in (client.batches.get, client.batches.cancel):
+        with pytest.raises(ValueError, match="batch_id"):
+            await call(batch_id)
     await client.aclose()
