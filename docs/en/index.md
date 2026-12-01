@@ -91,8 +91,10 @@ pip install -U dashscope
 ```
 
 The base install covers SDK API calls, the `dashscope` CLI, Agentic RL
-fine-tuning and the local tokenizer. Optional extras configure the interactive
-AI assistant, e.g. `pip install "dashscope[expert]"` (see
+job submission and reward/rollout authoring, and the local tokenizer.
+The RL function server and OpenTelemetry tracing need
+`pip install "dashscope[agentic-rl]"`. Optional extras also configure the
+interactive AI assistant, e.g. `pip install "dashscope[expert]"` (see
 [SDK Expert](guides/expert.md)).
 
 ## Examples
