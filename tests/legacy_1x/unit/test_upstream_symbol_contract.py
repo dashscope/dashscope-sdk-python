@@ -175,14 +175,14 @@ def test_api_request_data_input_alias():
     from dashscope.api_entities.api_request_data import ApiRequestData
 
     data = {"messages": [{"role": "user", "content": "hi"}]}
-    common = dict(
-        task_group="aigc",
-        task="text-generation",
-        function="generation",
-        form=None,
-        is_binary_input=False,
-        api_protocol=ApiProtocol.HTTPS,
-    )
+    common = {
+        "task_group": "aigc",
+        "task": "text-generation",
+        "function": "generation",
+        "form": None,
+        "is_binary_input": False,
+        "api_protocol": ApiProtocol.HTTPS,
+    }
     legacy = ApiRequestData("qwen-plus", input=data, **common)
     current = ApiRequestData("qwen-plus", input_data=data, **common)
     assert legacy._input == data
@@ -208,7 +208,7 @@ def test_metagpt_offline_request_build():
     kwargs = {"headers": {"X-Test": "1"}, "result_format": "message"}
     (
         api_protocol,
-        ws_stream_mode,
+        _ws_stream_mode,
         is_binary_input,
         http_method,
         stream,
