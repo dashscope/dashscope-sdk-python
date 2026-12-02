@@ -6,8 +6,8 @@ Data model definitions for Reward processor input parameters.
 Corresponds to the RewardInput structure in protocol.py.
 """
 
-from typing import Any, Optional
-from pydantic import ConfigDict, Field
+from typing import Any, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field
 
 from ...common.model_types import (
     FunctionType as FuncType,
@@ -22,6 +22,14 @@ from .base_data_model import (
 # ========================================================================== #
 #                              INPUT: REWARD REQUEST                         #
 # ========================================================================== #
+
+
+class Trajectory(BaseModel):
+    """Conversation history for one trajectory in a session."""
+
+    trajectory_id: Optional[int]
+    prompt: Optional[List[Dict[str, Any]]]
+    completions: List[Dict[str, Any]]
 
 
 class RewardInput(BaseDataModel):
@@ -47,6 +55,12 @@ class RewardInput(BaseDataModel):
     agent_output: AgentOutput = Field(
         ...,
         description="The agent output for the reward calculation.",
+    )
+
+    trajectories: Optional[List[Trajectory]] = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Trajectories captured for this session.",
     )
 
     model_config = ConfigDict(extra="allow")
