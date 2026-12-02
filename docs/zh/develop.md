@@ -1,50 +1,41 @@
 ---
-description: "开发者指南：仓库结构、测试、docstring 规范与发布流程。"
+description: "准备 Python SDK 开发环境，运行格式检查与测试，预览中英文文档。"
 ---
-# 开发指南
+# 开发者指南
 
-## 1. 代码风格
-我们采用 [PEP8](https://www.python.org/dev/peps/pep-0008/) 作为首选代码风格。
+## 准备仓库
 
-使用以下工具进行静态检查与格式化：
-- [flake8](http://flake8.pycqa.org/en/latest/)：静态检查
-- [yapf](https://github.com/google/yapf)：格式化
-- [isort](https://github.com/timothycrosley/isort)：import 排序
+在仓库根目录创建虚拟环境，安装项目与测试依赖：
 
-yapf 与 isort 的风格配置见 [setup.cfg](https://github.com/dashscope/dashscope-sdk-python/blob/main/setup.cfg)。
-我们使用 [pre-commit 钩子](https://pre-commit.com/)，在每次提交时自动执行 `flake8`、`yapf`、`seed-isort-config`、`isort`、
-`trailing whitespaces` 检查与格式化，修复 `end-of-files`，并对 `requirements.txt` 排序。
-pre-commit 钩子的配置保存在 [.pre-commit-config](https://github.com/dashscope/dashscope-sdk-python/blob/main/.pre-commit-config.yaml)。
-克隆仓库后，需要安装并初始化 pre-commit 钩子：
 ```bash
-pip install -r requirements-test.txt
-```
-在仓库目录下执行：
-```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e . -r requirements-test.txt
 pre-commit install
 ```
 
-此后每次提交都会强制执行代码检查与格式化。
+## 格式化与测试
 
-如果想用 pre-commit 检查全部文件，可以运行：
+格式化和检查以 [pre-commit 配置](https://github.com/dashscope/dashscope-sdk-python/blob/main/.pre-commit-config.yaml)为准，包括 Black、flake8 和 pylint。可分别运行主线、归档兼容或完整套件：
+
 ```bash
 pre-commit run --all-files
-```
-
-如果只想格式化并检查代码，可以运行：
-```bash
-make linter
-```
-
-## 2. 测试
-
-分别运行当前主线实现、归档兼容套件或完整测试套件：
-
-```bash
 python -m pytest tests --ignore=tests/legacy_1x -q
 python -m pytest tests/legacy_1x -q
 python -m pytest tests -q
 ```
 
-当前覆盖率统计使用 `coverage run -m pytest tests
---ignore=tests/legacy_1x`，随后执行 `coverage report -m`。
+全量测试包含 Qwen 分词测试。离线环境请在运行 pytest 前预置词表，并将 `DASHSCOPE_QWEN_VOCAB` 指向该文件，见[分词器指南](guides/tokenization.md)。
+
+要快速验证 SDK 用法，可从[示例中心](examples.md)的离线 Mock 开始。
+
+## 预览文档
+
+```bash
+python -m pip install -r requirements-doc.txt
+python tools/gen_reference.py --check
+python -m mkdocs build --strict
+python -m mkdocs serve
+```
+
+同时更新中英文。公共符号改变时，用 `python tools/gen_reference.py` 更新 API 列表并检查差异。参阅[维护指南](https://github.com/dashscope/dashscope-sdk-python/blob/main/docs/README_zh.md)和[两站统一模板](https://github.com/dashscope/dashscope-sdk-python/blob/main/DOCS_TEMPLATE.md)。

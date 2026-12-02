@@ -89,7 +89,7 @@ with Client() as client:
 
 ## 图像生成
 
-`generate()` 提交任务并等待完成；完成后的 job 携带结果 URL。
+只需要结果 URL 时用 `generate()`。部分图像模型同步返回 `Job`，没有可轮询的任务 ID。要在别处跟踪任务，显式用 `client.images.jobs.create(...)` 并保存 `task_id`。见[图像与视频](images-videos.md)。
 
 ```python
 from dashscope import Client

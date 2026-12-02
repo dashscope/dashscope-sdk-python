@@ -81,7 +81,4 @@ first-run expert profile and troubleshooting.
 
 ## The 1.x CLI
 
-**The legacy command tree (`generation create`, `application create`,
-`files.upload`, `login`, ...) is installed separately as `dashscope1` and is
-frozen.** Running a 1.x command name under `dashscope` only prints a migration
-hint pointing at `dashscope1` or the equivalent command.
+**Use the separate `dashscope1` entry point for the frozen 1.x command tree.** Examples include `dashscope1 generation create`, `dashscope1 application create`, `dashscope1 files upload`, and `dashscope1 auth login`. Running a 1.x-only command under `dashscope` prints a migration hint.

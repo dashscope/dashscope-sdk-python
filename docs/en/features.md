@@ -1,104 +1,66 @@
 ---
-description: "Feature overview of the dashscope SDK: typed resources, sync/async, protocols, streaming, errors, dev mock, CLI and 1.x compatibility."
+description: "Python SDK features: resources, usage, protocols, configuration, development tools, and compatibility."
 ---
 # Features
 
-The dashscope SDK is a typed, resource-style client for Alibaba Cloud
-Model Studio (DashScope). Highlights:
+The DashScope Python SDK is a typed, resource-style client for Alibaba Cloud Model Studio. A `Client` lets resources share an HTTP connection pool. Build requests with keyword arguments and read typed results such as `resp.output_text`.
 
-## Typed resource client
+## Resource map { #resource-map }
 
-- One `Client()` holds a keep-alive connection pool shared by every resource.
-- Capabilities hang off the client as typed namespaces: `client.chat`,
-  `client.images`, `client.audio`, `client.files`, `client.fine_tunes`, …
-- Responses are typed objects: read `resp.output_text` and
-  `resp.usage.total_tokens` instead of digging through raw dicts.
-- Failures raise typed exceptions by default — no manual `status_code` checks.
+| Capability | Client accessor | Guide |
+| --- | --- | --- |
+| Chat and tool calls | `client.chat` | [Chat and streaming](guides/chat.md) |
+| Multimodal understanding | `client.multimodal` | [Multimodal](guides/multimodal.md) |
+| Embeddings and rerank | `client.embeddings`, `client.rerank` | [Embeddings and rerank](guides/embeddings-rerank.md) |
+| Image and video generation | `client.images`, `client.videos` | [Images and videos](guides/images-videos.md) |
+| Speech and meetings | `client.audio`, `client.tingwu` | [Audio](guides/audio.md) |
+| Files, models, and fine-tuning | `client.files`, `client.models`, `client.fine_tunes`, `client.deployments` | [Files and fine-tuning](guides/files-finetunes.md) |
+| Managed agents and Workflows | `client.agentstudio` | [AgentStudio](guides/agentstudio.md) |
+| Token counting | `client.tokenization` | [Tokenization](guides/tokenization.md) |
+| Applications and decisions | `client.apps`, `client.decision` | [Client resources](reference/resources.md) |
 
-See [Client & Configuration](reference/client.md).
+Find short calls in [capability recipes](guides/recipes.md), and source code and run commands in the [examples hub](examples.md).
 
-## Sync and async, one surface
+## Sync and async { #sync-async }
 
-- `dashscope.AsyncClient()` mirrors the sync client method-for-method.
-- Shared configuration layering: arguments → `dashscope.settings` →
-  environment variables → `~/.dashscope/config.toml`.
-- Exception: the duplex audio WebSocket sessions are sync-only.
+- Use `Client` for sync calls. With `AsyncClient`, await requests and consume streams with `async for`. Manage client lifetime with `with` or `async with`, respectively.
+- Duplex voice WebSocket sessions use the sync client; choose HTTP TTS or batch transcription for async speech operations.
 
-## One client, three protocols
+See [async client](guides/async.md).
 
-- The same `client.chat.completions` call speaks DashScope `native`,
-  OpenAI-compatible or Anthropic-compatible wire protocols.
-- Select with `Client(protocol="openai")`, the `protocol` setting or
-  `DASHSCOPE_PROTOCOL`.
+## Streaming { #streaming }
 
-See [Protocols](reference/protocols.md).
+Chat streams return incremental output over SSE. Choose `text_stream`, `reasoning_stream`, or `get_final_message()` on `ChatStream` depending on the result you need. The stream is single-pass, and interruption does not trigger automatic resume.
 
-## Streaming that reads like text
+See [chat and streaming](guides/chat.md).
 
-- `ChatStream` exposes `.text_stream`, `.reasoning_stream` and
-  `.get_final_message()` — either iterate plain strings, or aggregate the
-  whole stream into a typed message; the stream is single-pass, so pick
-  one style.
-- SSE transport; connection failures and retryable HTTP statuses are
-  retried before the stream is established. A stream that breaks
-  mid-iteration is not reconnected or resumed automatically — handle it
-  in the caller.
+## Protocols and transport { #protocols }
 
-See [Chat](reference/chat.md).
+- **Chat:** regular requests use HTTP/JSON and streamed responses use SSE. Choose the `native`, `openai`, or `anthropic` chat protocol with `Client(protocol=...)` or `DASHSCOPE_PROTOCOL`. See [protocol adapters](reference/protocols.md).
+- **Duplex audio:** speech and realtime APIs that need bidirectional transport use WebSocket. Choose an [HTTP or WebSocket audio API](guides/audio.md), or follow the separate [Qwen Live guide](guides/qwen-live-python-sdk.md).
 
-## Realtime voice over WebSocket
+## Configuration and request options { #configuration }
 
-- Speech synthesis (TTS), recognition (ASR), omni realtime and Qwen Live
-  sessions under `client.audio`.
-- Voice and vocabulary customization resources.
+Configuration resolves from explicit arguments → `dashscope.settings` → environment variables → `~/.dashscope/config.toml` → defaults. The API key can also fall back to a saved key file. Set endpoints, region, workspace, timeouts, and retries on the client. Supported resource methods also accept per-request overrides for credentials, workspace, headers, and retry count.
 
-See [Audio](reference/audio.md) and the
-[Qwen Live guide](guides/qwen-live-python-sdk.md).
+See [configuration](guides/configuration.md).
 
-## Typed errors and self-diagnosis
+## Errors and diagnosis { #errors }
 
-- A `DashScopeError` hierarchy covering transport, validation, HTTP status
-  and WebSocket failures, with `code`, `request_id` and response body attached.
-- Opt-in local diagnosis turns a failure into structured, bilingual fix
-  guidance on `error.diagnosis`.
+Failed requests raise typed `DashScopeError` subclasses by default. Read the error code, HTTP status, and request ID. HTTP calls retry eligible failures according to policy; streams do not reconnect once iteration has started. Read `error.diagnosis` for local guidance when a rule matches.
 
-See [Errors](reference/errors.md) and [Devkit](reference/devkit.md).
+See [errors and diagnosis](guides/errors.md).
 
-## Offline development with dev mock
+## Local development { #local-development }
 
-- `static` / `replay` modes exercise the HTTP request path offline without
-  spending cloud tokens.
-- `record` sends real requests, which may incur charges, and saves the
-  responses for later offline replay.
-- Zero overhead when disabled; nothing is imported on the success path.
+- **Mock debugging:** inject `httpx.MockTransport` for custom test responses, or use the dev mock's `static` and `replay` modes to test HTTP offline. `record` sends real requests and may incur charges. See [local mock debugging](guides/local-mock.md).
+- **Tokenization:** use `client.tokenization.count()` for server-side counts or `get_tokenizer()` with an available Qwen vocabulary to estimate budgets locally. First use may download the vocabulary. See [tokenization](guides/tokenization.md).
 
-See [Devkit](reference/devkit.md).
+## SDK-specific capabilities { #sdk-specific }
 
-## Managed agents and agentic RL
+- **CLI and SDK Expert:** use the [`dashscope` CLI](cli.md) for scripts and machine-readable output. Install `dashscope[expert]` for the optional [SDK Expert](guides/expert.md).
+- **Agentic RL:** `client.rl` manages datasets, functions, and jobs. Use `dashscope.applications.finetune.AgenticRL` to submit training jobs and work with custom reward and rollout code. See the [Agentic RL reference](reference/agentic-rl.md).
 
-- `dashscope.applications.agentstudio`: a self-contained sub-SDK for managed
-  agents, sessions, environments, deployments, memory, skills and vaults.
-- `dashscope.applications.finetune.AgenticRL` submits training jobs;
-  author rollout processors locally and register reward processors
-  with decorators.
+## Legacy compatibility { #legacy }
 
-See [AgentStudio](reference/agentstudio.md) and
-[Agentic RL](reference/agentic-rl.md).
-
-## A real command line
-
-- The `dashscope` CLI covers chat, audio, images, files, fine-tunes,
-  deployments, RL, apps and more with consistent global options and
-  machine-readable output (`-o json`).
-- Optional interactive AI assistant via `pip install "dashscope[expert]"` —
-  see [SDK Expert (AgenticX)](guides/expert.md).
-
-See [CLI](cli.md).
-
-## 1.x compatibility, frozen
-
-- The complete 1.x public surface still imports from its historical paths
-  (`from dashscope import Generation`), implemented by frozen facades under
-  `dashscope.legacy_1x`.
-
-See [Legacy 1.x](reference/legacy.md).
+Use 2.x resources for new code. Frozen 1.x public APIs still import from historical paths (for example, `from dashscope import Generation`) and are implemented under `dashscope.legacy_1x`. See [migration](migration.md) and the [legacy API](reference/legacy.md).
