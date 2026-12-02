@@ -6,8 +6,8 @@ description: "dashscope Client、AsyncClient、Config、Settings 与模块级辅
 客户端入口：`Client`（同步）与 `AsyncClient`（异步），以及配置和模块级辅助函数。
 
 !!! note "异步范围"
-    `AsyncClient` 镜像同步接口，但双工语音 WebSocket 会话
-    除外——它们仅支持同步。
+    `AsyncClient` 提供异步 HTTP 调用，包括 HTTP 语音合成和批量转写。
+    双工 WebSocket 语音会话仅支持同步。见[异步客户端指南](../guides/async.md)。
 
 ## 客户端
 

@@ -93,8 +93,7 @@ publicly reachable URL.
 
 ## Image generation
 
-`generate()` submits the task and waits for it; the finished job carries
-the result URLs.
+Use `generate()` when you only need the result URLs. Some image models return a synchronous `Job` without a task ID to poll. To track the job elsewhere, explicitly call `client.images.jobs.create(...)` and save the `task_id`. See [images and videos](images-videos.md).
 
 ```python
 from dashscope import Client

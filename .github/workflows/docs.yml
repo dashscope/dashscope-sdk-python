@@ -11,15 +11,25 @@ on:
     paths:
       - 'docs/**'
       - 'dashscope/**'
+      - 'examples/**'
+      - 'tools/gen_reference.py'
       - 'mkdocs.yml'
       - 'requirements-doc.txt'
+      - 'requirements.txt'
+      - 'setup.py'
+      - 'pyproject.toml'
       - '.github/workflows/docs.yml'
   pull_request:
     paths:
       - 'docs/**'
       - 'dashscope/**'
+      - 'examples/**'
+      - 'tools/gen_reference.py'
       - 'mkdocs.yml'
       - 'requirements-doc.txt'
+      - 'requirements.txt'
+      - 'setup.py'
+      - 'pyproject.toml'
       - '.github/workflows/docs.yml'
   release:
     types: [published]
