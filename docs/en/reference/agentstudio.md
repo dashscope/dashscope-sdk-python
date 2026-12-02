@@ -70,6 +70,33 @@ used the same way through `AsyncClient`.
 
 ::: dashscope.applications.agentstudio.resources.session_resources.AsyncSessionResources
 
+## Dynamic Workflows
+
+`client.dynamic_workflows` creates, retrieves, updates, lists and archives
+published JavaScript Workflow definitions. Use `list_versions` and
+`retrieve_version` to read fixed published versions. Creation and updates
+publish automatically; execution is initiated by Agent Workflow tools.
+
+Configure inline creation with `multiagent.workflows` and fixed-version
+reuse with `multiagent.reuse_workflows` on Agent creation or update.
+Send all nested configuration you want to retain when updating an Agent;
+new Sessions must use the returned Agent version.
+
+Workflow updates preserve omitted fields. Pass `description=None` to clear
+the description or `input_schema=None` (or `{}`) to clear input constraints.
+An empty update does not publish a new version. Archived definitions remain
+readable, including their published versions. `list` accepts `limit`, `page`
+and `include_archived`; `list_versions` accepts `limit` and `page`. Both
+return auto-paginating cursor pages. `AsyncClient.dynamic_workflows`
+provides the same operations asynchronously.
+
+See the [Dynamic Workflow recipe](../guides/recipes.md#dynamic-workflows)
+for a runnable lifecycle example and an Agent fixed-version binding example.
+
+::: dashscope.applications.agentstudio.resources.dynamic_workflows.DynamicWorkflows
+
+::: dashscope.applications.agentstudio.resources.dynamic_workflows.AsyncDynamicWorkflows
+
 ## Environments & deployments
 
 ::: dashscope.applications.agentstudio.resources.environments.Environments

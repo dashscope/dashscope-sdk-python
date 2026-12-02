@@ -1,0 +1,23 @@
+---
+description: "Choose between HTTP and WebSocket for TTS, recognition, batch transcription, and realtime conversations."
+---
+# Audio (TTS, ASR, realtime)
+
+Pick a transport by what the application needs to send and receive, not just by whether it needs streaming.
+
+| I want to… | Start with | Example |
+| --- | --- | --- |
+| Convert text to audio over HTTP | `client.audio.tts.http.synthesize()` or `.stream()` | [HTTP TTS](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tts_http.py) |
+| Synthesize over WebSocket | `client.audio.tts.synthesize()` or `.stream()` | [WebSocket TTS](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tts_websocket.py) |
+| Transcribe a recording as a job | `client.audio.asr.jobs.create()` and `.wait()` | [Batch transcription](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/asr_file.py) |
+| Transcribe audio incrementally over WebSocket | `client.audio.asr.recognize()` or `.recognize_file()` | [WebSocket ASR](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/asr_websocket.py) |
+| Talk to a realtime model | `client.audio.realtime.connect()` for Omni/Qwen-Audio; `client.audio.live.connect()` for Qwen Live | [Realtime Omni](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/realtime_omni.py), [Qwen Live guide](qwen-live-python-sdk.md) |
+| Transcribe or analyze meetings | `client.tingwu` | [TingWu](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tingwu.py) |
+
+## Before connecting
+
+- Match the model's format, sample rate, and channel count. Verify with a small recording before adding a microphone or continuous playback.
+- WebSocket voice sessions are sync-only. For async speech over HTTP, see [async client](async.md).
+- Qwen Live has a different event protocol from Omni/Qwen-Audio: follow its guide rather than changing only the model name. Close sessions when finished and handle disconnects in the application.
+
+See the [audio examples catalog](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/README.md) for commands and input files, and the [Audio API](../reference/audio.md) for exact signatures.

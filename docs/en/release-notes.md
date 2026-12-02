@@ -8,7 +8,7 @@ The authoritative, per-release changelog is published on
 The recent-releases table below is rendered from GitHub Releases at docs
 build time, so it refreshes automatically when a release is published;
 each tag links to its full release notes.
-Current SDK version: **{{ sdk_version }}**.
+Documentation source version: **{{ sdk_version }}**. Published versions are listed below.
 
 {{ release_notes }}
 
@@ -24,9 +24,8 @@ of the OpenAI SDK:
 - **Errors** — typed `DashScopeError` exceptions raised by default.
 - **Streaming** — `ChatStream` with `.text_stream`, `.reasoning_stream` and
   `.get_final_message()`.
-- **Protocols** — one client speaks `native`, `openai` or `anthropic`
-  via `protocol=`.
-- **Async** — `dashscope.AsyncClient()` mirrors the sync surface.
+- **Protocols** — chat completions select the `native`, `openai`, or `anthropic` adapter with `protocol=`. See [Protocols and transport](reference/protocols.md).
+- **Async** — 2.0 introduced `dashscope.AsyncClient()`. The current 2.x line supports async HTTP text-to-speech and batch transcription; duplex WebSocket voice sessions remain sync-only. See [Async client](guides/async.md).
 - **Connections** — one keep-alive pool per client, shared across resources.
 - **Configuration** — layered: arguments → `dashscope.settings` → environment
   → `~/.dashscope/config.toml`.

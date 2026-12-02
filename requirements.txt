@@ -13,6 +13,3 @@ tiktoken
 pydantic>=2.0
 tenacity
 PyYAML>=6.0
-fastapi>=0.100
-uvicorn>=0.20
-opentelemetry-sdk>=1.20

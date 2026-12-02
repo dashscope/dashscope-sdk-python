@@ -2,6 +2,8 @@
 
 > [English](README.md) | **中文**
 
+Python / Java 共用结构见[文档模板](../DOCS_TEMPLATE.md)；改动模板时同步两边。
+
 文档是一个 MkDocs Material 工程（与 FastAPI 文档同款技术栈）：
 站点配置在根目录 `mkdocs.yml`，页面源在 `docs/`，覆盖 dashscope 2.0 API。
 API 参考通过 mkdocstrings 从源码 docstring 自动生成（`::: 模块.类名`
@@ -17,7 +19,8 @@ API 参考通过 mkdocstrings 从源码 docstring 自动生成（`::: 模块.类
     docs/
     ├── en/          # 默认语言（英文），镜像同样的子目录结构
     │   ├── index.md / features.md / quickstart.md / cli.md
-    │   ├── develop.md / about.md / release-notes.md
+    │   ├── examples.md / develop.md / about.md / release-notes.md
+    │   ├── reference.md   # API 总览
     │   ├── guides/  └ reference/
     ├── zh/          # 中文翻译，与 en/ 一一对应
     ├── overrides/   # Material 模板覆写（每页操作块）

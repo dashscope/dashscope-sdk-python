@@ -109,30 +109,46 @@ plugins:
           name: 简体中文
           build: true
           nav_translations:
+            Home: 首页
             Features: 特性
             Learn: 学习
             Quickstart: 快速开始
-            Migrating from 1.x: 从 1.x 迁移
+            Migration: 迁移指南
             Guides: 专题指南
+            More Python Guides: Python 专属指南
             Capability recipes: 能力速查示例
+            Chat and Streaming: 对话与流式
+            Async Client: 异步客户端
+            Multimodal: 多模态
+            Embeddings and Rerank: 向量化与重排
+            Images and Videos: 图像与视频
+            Audio (TTS/ASR/Realtime): 语音
+            Files and Fine-tuning: 文件与微调
+            AgentStudio Guide: AgentStudio
+            Tokenization: 分词器
+            Local Mock Debugging: 本地 Mock 调试
+            Errors and Diagnosis: 错误与诊断
+            Configuration: 配置
             Qwen Live (realtime voice): Qwen Live（实时语音）
             SDK Expert (AgenticX): SDK 专家（AgenticX）
             CLI: 命令行工具
             Reference: 参考
+            API Overview: API 总览
             Client & Configuration: 客户端与配置
             Chat: 对话（Chat）
             Audio: 语音（Audio）
             Client Resources: 客户端资源
-            Protocols: 协议适配器
+            Protocols and transport: 协议与传输
+            Python APIs: Python 专属 API
             AgentStudio: 托管智能体（AgentStudio）
             Agentic RL: 强化学习微调
             Types: 类型（Types）
             Errors: 错误（Errors）
             Devkit: 开发工具
-            Legacy 1.x: 旧版 1.x
+            Legacy API: 旧版 API
             Resources: 资源
             Developer Guide: 开发者指南
-            Examples (GitHub): 示例（GitHub）
+            Examples: 示例中心
             Help & Issues: 帮助与问题反馈
             About: 关于
             Release Notes: 发行说明
@@ -178,31 +194,46 @@ plugins:
               - "!^model_"
 
 nav:
-  - DashScope Python SDK: index.md
+  - Home: index.md
   - Features: features.md
   - Learn:
       - Quickstart: quickstart.md
-      - Migrating from 1.x: migration.md
+      - Migration: migration.md
       - Guides:
           - Capability recipes: guides/recipes.md
+          - Chat and Streaming: guides/chat.md
+          - Async Client: guides/async.md
+          - Multimodal: guides/multimodal.md
+          - Embeddings and Rerank: guides/embeddings-rerank.md
+          - Images and Videos: guides/images-videos.md
+          - Audio (TTS/ASR/Realtime): guides/audio.md
+          - Files and Fine-tuning: guides/files-finetunes.md
+          - AgentStudio Guide: guides/agentstudio.md
+          - Tokenization: guides/tokenization.md
+          - Local Mock Debugging: guides/local-mock.md
+          - Errors and Diagnosis: guides/errors.md
+          - Configuration: guides/configuration.md
+      - More Python Guides:
           - Qwen Live (realtime voice): guides/qwen-live-python-sdk.md
           - SDK Expert (AgenticX): guides/expert.md
-      - CLI: cli.md
+          - CLI: cli.md
   - Reference:
+      - API Overview: reference.md
       - Client & Configuration: reference/client.md
       - Chat: reference/chat.md
       - Audio: reference/audio.md
+      - Protocols and transport: reference/protocols.md
       - Client Resources: reference/resources.md
-      - Protocols: reference/protocols.md
       - AgentStudio: reference/agentstudio.md
-      - Agentic RL: reference/agentic-rl.md
       - Types: reference/types.md
       - Errors: reference/errors.md
       - Devkit: reference/devkit.md
-      - Legacy 1.x: reference/legacy.md
+      - Legacy API: reference/legacy.md
+      - Python APIs:
+          - Agentic RL: reference/agentic-rl.md
   - Resources:
+      - Examples: examples.md
       - Developer Guide: develop.md
-      - Examples (GitHub): https://github.com/dashscope/dashscope-sdk-python/tree/main/examples
       - Help & Issues: https://github.com/dashscope/dashscope-sdk-python/issues
   - About: about.md
   - Release Notes: release-notes.md

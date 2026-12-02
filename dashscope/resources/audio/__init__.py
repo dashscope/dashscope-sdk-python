@@ -186,9 +186,10 @@ class Audio:
 class AsyncAudio:
     """Async audio surface.
 
-    Only batch transcription is exposed here; the ws realtime resources
-    (``asr.recognize``, ``tts``, ``realtime``) are sync-only by design
-    (design doc M3 3.5).
+    Supports batch transcription (``asr``), HTTP speech synthesis
+    (``tts.http``), and HTTP voice and vocabulary customization. Duplex
+    WebSocket APIs, including streaming recognition, WebSocket speech
+    synthesis, realtime audio, and Qwen Live, require the sync client.
     """
 
     def __init__(self, client) -> None:

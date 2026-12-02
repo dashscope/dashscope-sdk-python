@@ -7,8 +7,9 @@ The client entry points: `Client` (sync) and `AsyncClient` (async), plus
 configuration and module-level helpers.
 
 !!! note "Async scope"
-    `AsyncClient` mirrors the sync surface except the duplex audio
-    WebSocket sessions, which remain sync-only.
+    `AsyncClient` provides async HTTP operations, including HTTP text-to-speech
+    and batch transcription. Duplex WebSocket voice sessions remain sync-only.
+    See the [async client guide](../guides/async.md).
 
 ## Clients
 

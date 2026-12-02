@@ -2,6 +2,8 @@
 
 > **English** | [中文](README_zh.md)
 
+Shared Python/Java site structure: [documentation template](../DOCS_TEMPLATE.md).
+
 The documentation is a MkDocs Material project (the same stack as the FastAPI
 docs): site configuration lives in `mkdocs.yml` at the repository root, page
 sources live in `docs/`, covering the dashscope 2.0 API. The API reference is
@@ -19,7 +21,8 @@ under `/zh/`), with a language selector in the header (provided by the
     docs/
     ├── en/          # default language (English), mirrors the same subtree
     │   ├── index.md / features.md / quickstart.md / cli.md
-    │   ├── develop.md / about.md / release-notes.md
+    │   ├── examples.md / develop.md / about.md / release-notes.md
+    │   ├── reference.md   # API overview
     │   ├── guides/  └ reference/
     ├── zh/          # Chinese translation, one-to-one with en/
     ├── overrides/   # Material template override (per-page action block)

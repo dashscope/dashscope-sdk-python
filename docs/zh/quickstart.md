@@ -7,9 +7,11 @@ dashscope API 以带类型标注的 [Client](reference/client.md)（及其异步
 `AsyncClient`）为核心，通过 `client.chat`、`client.images`、`client.audio`
 等资源命名空间组织各能力。本页带你从安装走到第一次对话补全。
 
-## 安装
+## 环境要求
 
 需要 Python 3.9 及以上版本。
+
+## 安装
 
 ```bash
 python -m pip install -U dashscope
@@ -39,7 +41,9 @@ export DASHSCOPE_API_KEY="<your-api-key>"
     在 CI 中把 `DASHSCOPE_API_KEY` 作为秘密环境变量注入；
     `save_api_key` 仅适用于交互式本地机器。
 
-## 一行调用对话
+## 第一次调用（同步）
+
+### 一行调用对话
 
 脚本和 notebook 场景下，`dashscope.chat` 会自动管理客户端：
 
@@ -52,7 +56,7 @@ print(resp.output_text)
 
 额外的关键字参数会透传给 `client.chat.completions.create`。
 
-## 使用 Client
+### 使用 Client
 
 ```python
 import dashscope
@@ -75,7 +79,7 @@ with dashscope.Client() as client:
     )
 ```
 
-### 流式输出
+## 流式输出
 
 传入 `stream=True` 并迭代增量块：
 
@@ -91,7 +95,7 @@ with dashscope.Client() as client:
             print(chunk.choices[0].delta.content or "", end="", flush=True)
 ```
 
-### 异步调用
+## 异步调用
 
 ```python
 import asyncio
@@ -144,6 +148,9 @@ except DashScopeError as exc:
 完整的异常层级（限流、鉴权、超时、WebSocket 错误等）见 [错误（Errors）](reference/errors.md)。
 
 ## 下一步
+
+- [示例中心](examples.md) —— 离线跑通一个示例、按能力找代码，或阅读完整应用。
+- [对话与流式](guides/chat.md)、[异步客户端](guides/async.md)、[配置](guides/configuration.md) —— 从第一次调用走向实际接入。
 
 - [客户端与配置](reference/client.md) —— `Client` / `AsyncClient` 构造参数、
   `Config` / `Settings`、地域切换。

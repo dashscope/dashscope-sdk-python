@@ -1,0 +1,39 @@
+---
+description: "Send chat messages, consume a stream, and implement a tool-call loop with the Python SDK."
+---
+# Chat and streaming
+
+After [setting an API key](../quickstart.md), use `client.chat.completions.create()` for chat. Provide `system` and `user` messages, then read `output_text`; keep the assistant reply in your message history if you want to continue the conversation.
+
+```python
+from dashscope import Client
+
+messages = [
+    {"role": "system", "content": "Answer in one sentence."},
+    {"role": "user", "content": "Why do leaves change color?"},
+]
+with Client() as client:
+    stream = client.chat.completions.create(
+        model="qwen-plus", messages=messages, stream=True,
+    )
+    for text in stream.text_stream:
+        print(text, end="", flush=True)
+    print()
+```
+
+## Choose how to consume the stream
+
+- Use `text_stream` to display incremental answer text, or `reasoning_stream` for reasoning text when the model provides it.
+- Use `get_final_message()` **instead of** iterating the same stream when you need a single typed response with usage and tool calls. A stream is consumed once.
+- A connection can be retried while opening the stream; an interruption during iteration is not automatically resumed. See [errors and diagnosis](errors.md).
+
+## Add tools
+
+Pass `tools` to describe functions the model may request. Your application validates the arguments, executes only allowed functions, and appends each result as a `tool` message using the matching `tool_call_id`. Cap the number of rounds. The full [tool-call loop](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/tool_call_loop.py) shows how to preserve the conversation history across rounds.
+
+??? example "Full example: chat.py"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/text_generation/chat.py"
+    ```
+
+See the [Chat API](../reference/chat.md) and [protocol adapters](../reference/protocols.md) for options and supported transports.

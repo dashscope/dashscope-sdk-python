@@ -8,9 +8,11 @@ async twin `AsyncClient`) with resource namespaces such as `client.chat`,
 `client.images` and `client.audio`. This page gets you from install to your
 first chat completion.
 
-## Installation
+## Requirements
 
 Python 3.9 or newer is required.
+
+## Installation
 
 ```bash
 python -m pip install -U dashscope
@@ -41,7 +43,9 @@ Configuration is resolved in this order, first match wins:
     Inject `DASHSCOPE_API_KEY` as a secret environment variable in CI;
     `save_api_key` is meant for interactive local machines only.
 
-## One-call chat
+## First call (sync)
+
+### One-call chat
 
 For scripts and notebooks, `dashscope.chat` manages a client for you:
 
@@ -54,7 +58,7 @@ print(resp.output_text)
 
 Extra keyword arguments are forwarded to `client.chat.completions.create`.
 
-## Use the Client
+### Use the Client
 
 ```python
 import dashscope
@@ -78,7 +82,7 @@ with dashscope.Client() as client:
     )
 ```
 
-### Streaming
+## Streaming
 
 Pass `stream=True` and iterate over the chunks:
 
@@ -94,7 +98,7 @@ with dashscope.Client() as client:
             print(chunk.choices[0].delta.content or "", end="", flush=True)
 ```
 
-### Async
+## Async
 
 ```python
 import asyncio
@@ -152,6 +156,9 @@ See [Errors](reference/errors.md) for the full hierarchy (rate limits,
 authentication, timeouts, WebSocket errors, ...).
 
 ## Next steps
+
+- [Examples](examples.md) — run a sample offline, explore SDK capabilities, or follow a complete application.
+- [Chat and streaming](guides/chat.md), [async client](guides/async.md), and [configuration](guides/configuration.md) — go beyond the first request.
 
 - [Client & Configuration](reference/client.md) — `Client` / `AsyncClient`
   constructor options, `Config` / `Settings`, region switching.

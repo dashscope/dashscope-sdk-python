@@ -138,6 +138,15 @@ setuptools.setup(
             "numpy>=1.20",
             "opencv-python-headless>=4.5",
         ],
+        # Agentic RL reward/rollout function server and OTel observability
+        # (dashscope.applications.finetune.reinforcement). Kept out of the
+        # core install so inference-only users avoid the server/telemetry
+        # dependency tree.
+        "agentic-rl": [
+            "fastapi>=0.100",
+            "uvicorn>=0.20",
+            "opentelemetry-sdk>=1.20",
+        ],
     },
     zip_safe=False,
     cmdclass=cmdclass,
