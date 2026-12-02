@@ -445,6 +445,49 @@ def prepare_local_preview(monkeypatch):
     return _web_ui
 
 
+@pytest.mark.parametrize(
+    "image_name,options,expected",
+    [
+        ("openclaw", None, True),
+        ("openclaw", {}, True),
+        ("openclaw", {"auto_pair_openclaw": False}, False),
+        ("openclaw", {"auto_pair_openclaw": True}, True),
+        ("deepseek-harness", None, False),
+    ],
+    ids=["default", "default-options", "disabled", "enabled", "dsh"],
+)
+def test_web_ui_pairing_defaults_and_explicit_override(
+    monkeypatch, image_name, options, expected
+):
+    from dashscope.applications.agentstudio.sandbox.models import OfficialImage
+    from dashscope.applications.agentstudio.sandbox.sandboxes import SandboxesClient
+
+    web_ui = prepare_local_preview(monkeypatch)
+    monkeypatch.setattr(
+        web_ui._bootstrap,
+        "prepare",
+        lambda *args: SimpleNamespace(openclaw=image_name == "openclaw"),
+    )
+    approvals = []
+
+    def start_proxy(self, route, auto_pair):
+        approvals.append(auto_pair)
+        return "http://127.0.0.1:12345/__preview/entry"
+
+    monkeypatch.setattr(web_ui._Resources, "start_proxy", start_proxy)
+    platform = FakePlatform()
+    preview = web_ui.open_web_ui(
+        SandboxesClient(platform),
+        platform,
+        OfficialImage(image_name),
+        None if options is None else web_ui.WebUiOptions(**options),
+    )
+    try:
+        assert approvals == [expected]
+    finally:
+        preview.close()
+
+
 def test_fresh_preview_resolves_directory_and_releases_only_owned_resources(
     monkeypatch,
 ):

@@ -26,8 +26,8 @@ class WebUiOptions:
     """Reuse a Sandbox/template or provision a fresh native Web UI.
 
     Model settings apply only to a new Sandbox and never inherit the platform
-    API key. ``auto_pair_openclaw`` approves this preview browser's first
-    validated operator pairing request.
+    API key. ``auto_pair_openclaw`` defaults to True and approves this preview
+    browser's first validated operator pairing request.
     """
 
     sandbox_id: str = None
@@ -37,7 +37,7 @@ class WebUiOptions:
     model_id: str = None
     model_api_key: str = field(default=None, repr=False)
     openclaw_model_api: str = None
-    auto_pair_openclaw: bool = False
+    auto_pair_openclaw: bool = True
 
 
 def _validate(image, options):
