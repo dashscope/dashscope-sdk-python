@@ -17,6 +17,7 @@ agentic RL, managed agents and applications.
 
 <div class="hero-cta" markdown>
 [Quickstart](quickstart.md){ .md-button .md-button--primary }
+[Explore examples](examples.md){ .md-button }
 [Get an API key](https://bailian.console.aliyun.com/){ .md-button }
 </div>
 
@@ -73,13 +74,13 @@ See [Client & Configuration](reference/client.md),
 
     ---
 
-    `AsyncClient` mirrors the sync surface, so `await` is a drop-in switch.
+    Await supported HTTP operations with `AsyncClient`. Duplex WebSocket voice sessions remain sync-only.
 
--   :material-api:{ .lg .middle } **Three protocols**
+-   :material-api:{ .lg .middle } **Three chat protocols**
 
     ---
 
-    `native`, `openai` and `anthropic` wire protocols on the same client.
+    Chat completions can use the `native`, `openai`, or `anthropic` protocol adapter.
 
 -   :material-database-outline:{ .lg .middle } **Batch & stateful APIs**
 
@@ -260,15 +261,15 @@ dashscope expert "how do I stream chat output?" # ask once and exit
 See [SDK Expert (AgenticX)](guides/expert.md) for launch modes, the first-run
 expert profile and troubleshooting.
 
-## Protocols
+## Protocols and transport { #protocols }
 
-The same call can speak three wire protocols:
+Choose one of three protocol adapters for `client.chat.completions` with `protocol=`. Non-streaming chat uses HTTP/JSON, and streaming chat returns SSE:
 
 ```python
 client = dashscope.Client(protocol="openai")  # or "native", "anthropic"
 ```
 
-See [Protocols](reference/protocols.md).
+Duplex realtime voice uses WebSocket. Choose the appropriate audio resource; the chat `protocol=` setting does not select an audio protocol. See [Protocols and transport](reference/protocols.md) and the [Audio guide](guides/audio.md).
 
 ## Errors and diagnosis
 

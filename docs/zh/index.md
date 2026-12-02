@@ -17,6 +17,7 @@ description: "阿里云百炼（DashScope）官方 Python SDK：类型化同步/
 
 <div class="hero-cta" markdown>
 [快速开始](quickstart.md){ .md-button .md-button--primary }
+[浏览示例](examples.md){ .md-button }
 [获取 API Key](https://bailian.console.aliyun.com/){ .md-button }
 </div>
 
@@ -66,13 +67,13 @@ Key、账单多少——且不承载任何推理流量。
 
     ---
 
-    `AsyncClient` 镜像同步接口，切换到 `await` 即可。
+    支持异步的 HTTP 接口可通过 `AsyncClient` 用 `await` 调用；双工 WebSocket 语音会话仅支持同步。
 
--   :material-api:{ .lg .middle } **三种协议**
+-   :material-api:{ .lg .middle } **三种对话协议**
 
     ---
 
-    同一个客户端支持 `native`、`openai`、`anthropic` 三种传输协议。
+    对话补全可选择 `native`、`openai` 或 `anthropic` 协议适配器。
 
 -   :material-database-outline:{ .lg .middle } **批量与有状态 API**
 
@@ -246,15 +247,15 @@ dashscope expert "如何流式输出对话结果？"       # 一次性提问后�
 启动方式、首次运行的 Expert 配置与故障排查见
 [SDK 专家（AgenticX）](guides/expert.md)。
 
-## 协议
+## 协议与传输 { #protocols }
 
-同一个调用可以使用三种传输协议：
+`client.chat.completions` 可通过 `protocol=` 选择三种对话协议适配器。非流式对话走 HTTP/JSON，流式对话通过 SSE 返回：
 
 ```python
 client = dashscope.Client(protocol="openai")  # 或 "native"、"anthropic"
 ```
 
-见[协议适配器](reference/protocols.md)。
+双工实时语音走 WebSocket，由对应的语音接口选择，不受对话的 `protocol=` 设置影响。见[协议与传输](reference/protocols.md)和[语音指南](guides/audio.md)。
 
 ## 错误与诊断
 

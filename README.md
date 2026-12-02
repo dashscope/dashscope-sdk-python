@@ -540,7 +540,7 @@ The SDK integrates an interactive AI assistant, **DashScope SDK Expert**, powere
 | Entry point | Implementation | Examples |
 |-------------|----------------|----------|
 | `dashscope` | 2.0, following the SDK resource tree | `chat create`, `apps completions create`, `multimodal chat create`, `rl jobs create`, `rl functions register`, `images jobs create`, `audio asr transcribe`, `agentstudio sessions events send` |
-| `dashscope1` | 1.x, using the 1.x SDK | `generation call`, `application call`, `image-synthesis create`, `multimodal-conversation call`, `fine-tunes call`, `agentic-rl run`, `auth login`, `oss upload` |
+| `dashscope1` | 1.x, using the 1.x SDK | `generation create`, `application create`, `image-synthesis create`, `multimodal-conversation create`, `fine-tunes call`, `agentic-rl run`, `auth login`, `oss upload` |
 
 The two CLI trees do not dispatch to or normalize arguments for each other. Running a 1.x-only command through `dashscope` exits with a usage error and points to `dashscope1`. Their module entry points are likewise independent:
 

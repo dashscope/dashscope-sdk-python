@@ -335,6 +335,14 @@ class TestRewardDataModels:
         )
         assert ri.custom_metric == "test"
 
+    def test_reward_input_without_trajectories_excludes_none(
+        self,
+        agent_output,
+    ):
+        ri = RewardInput(agent_output=agent_output)
+        dumped = ri.model_dump(mode="json", exclude_none=True)
+        assert "trajectories" not in dumped
+
     def test_reward_output_success(self):
         output = RewardOutput(
             reward=Reward(reward_score=1.0),
@@ -448,6 +456,24 @@ class TestParsers:
         assert isinstance(result, RewardInput)
         assert result.ground_truth == "Answer"
         assert len(result.agent_output.messages) == 2
+
+    def test_reward_parser_minimal_trajectory_round_trip(self):
+        parser = RewardRequestParser()
+        completions = [{"role": "assistant", "content": "Answer"}]
+        result = parser.parse(
+            {
+                "agent_output": {"messages": []},
+                "trajectories": [{"completions": completions}],
+                "custom_metric": "test",
+            },
+        )
+
+        trajectory = result.trajectories[0]
+        assert trajectory.trajectory_id is None
+        assert trajectory.prompt is None
+        dumped = result.model_dump(mode="json", exclude_none=True)
+        assert dumped["trajectories"] == [{"completions": completions}]
+        assert dumped["custom_metric"] == "test"
 
     def test_reward_parser_missing_agent_output(self):
         parser = RewardRequestParser()

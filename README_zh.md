@@ -540,7 +540,7 @@ SDK 集成了交互式 AI 助手 **DashScope SDK Expert**，由可选依赖 `das
 | 入口 | 实现 | 示例 |
 |------|------|------|
 | `dashscope` | 2.0，对齐 SDK 资源树 | `chat create`、`apps completions create`、`multimodal chat create`、`rl jobs create`、`rl functions register`、`images jobs create`、`audio asr transcribe`、`agentstudio sessions events send` |
-| `dashscope1` | 1.x，调用 1.x SDK | `generation call`、`application call`、`image-synthesis create`、`multimodal-conversation call`、`fine-tunes call`、`agentic-rl run`、`auth login`、`oss upload` |
+| `dashscope1` | 1.x，调用 1.x SDK | `generation create`、`application create`、`image-synthesis create`、`multimodal-conversation create`、`fine-tunes call`、`agentic-rl run`、`auth login`、`oss upload` |
 
 两套 CLI 不会相互分发命令或转换参数。通过 `dashscope` 运行 1.x 专有命令会返回用法错误，并提示改用 `dashscope1`。两者的模块入口也相互独立：
 

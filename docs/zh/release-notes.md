@@ -7,7 +7,7 @@ description: "dashscope Python SDK 发行说明与变更日志指引，含 2.0 �
 [GitHub Releases](https://github.com/dashscope/dashscope-sdk-python/releases)。
 下方近期发布表格在文档构建时从 GitHub Releases 渲染，
 发布新版本后会自动刷新；点击各 tag 可查看完整发布说明。
-当前 SDK 版本：**{{ sdk_version }}**。
+文档对应源码版本：**{{ sdk_version }}**。已发布版本见下方列表。
 
 {{ release_notes }}
 
@@ -22,9 +22,8 @@ description: "dashscope Python SDK 发行说明与变更日志指引，含 2.0 �
 - **错误** —— 默认抛出类型化 `DashScopeError` 异常。
 - **流式** —— `ChatStream` 提供 `.text_stream`、`.reasoning_stream` 与
   `.get_final_message()`。
-- **协议** —— 一个客户端通过 `protocol=` 使用 `native`、`openai` 或
-  `anthropic`。
-- **异步** —— `dashscope.AsyncClient()` 镜像同步接口。
+- **协议** —— 对话补全可通过 `protocol=` 选择 `native`、`openai` 或 `anthropic` 适配器。见[协议与传输](reference/protocols.md)。
+- **异步** —— 2.0 引入 `dashscope.AsyncClient()`。当前 2.x 支持异步 HTTP 语音合成和批量转写；双工 WebSocket 语音会话仍仅支持同步。见[异步客户端](guides/async.md)。
 - **连接** —— 每客户端一个 keep-alive 连接池，跨资源共享。
 - **配置** —— 分层：参数 → `dashscope.settings` → 环境变量 →
   `~/.dashscope/config.toml`。
