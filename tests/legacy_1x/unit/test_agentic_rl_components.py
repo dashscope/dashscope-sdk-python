@@ -336,7 +336,8 @@ class TestRewardDataModels:
         assert ri.custom_metric == "test"
 
     def test_reward_input_without_trajectories_excludes_none(
-        self, agent_output
+        self,
+        agent_output,
     ):
         ri = RewardInput(agent_output=agent_output)
         dumped = ri.model_dump(mode="json", exclude_none=True)
