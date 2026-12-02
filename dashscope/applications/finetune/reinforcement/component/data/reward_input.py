@@ -27,8 +27,8 @@ from .base_data_model import (
 class Trajectory(BaseModel):
     """Conversation history for one trajectory in a session."""
 
-    trajectory_id: Optional[int]
-    prompt: Optional[List[Dict[str, Any]]]
+    trajectory_id: Optional[int] = None
+    prompt: Optional[List[Dict[str, Any]]] = None
     completions: List[Dict[str, Any]]
 
 
@@ -59,7 +59,6 @@ class RewardInput(BaseDataModel):
 
     trajectories: Optional[List[Trajectory]] = Field(
         default=None,
-        exclude_if=lambda value: value is None,
         description="Trajectories captured for this session.",
     )
 
