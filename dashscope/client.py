@@ -279,10 +279,12 @@ class Client:
         )
 
     def close(self) -> None:
-        self._transport.close()
-        if self._agentstudio is not None:
-            self._agentstudio.close()
-            self._agentstudio = None
+        try:
+            if self._agentstudio is not None:
+                self._agentstudio.close()
+                self._agentstudio = None
+        finally:
+            self._transport.close()
 
     def ws_connection(
         self,
@@ -533,10 +535,12 @@ class AsyncClient:
         )
 
     async def aclose(self) -> None:
-        await self._transport.aclose()
-        if self._agentstudio is not None:
-            await self._agentstudio.aclose()
-            self._agentstudio = None
+        try:
+            if self._agentstudio is not None:
+                await self._agentstudio.aclose()
+                self._agentstudio = None
+        finally:
+            await self._transport.aclose()
 
     async def __aenter__(self) -> "AsyncClient":
         return self
