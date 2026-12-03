@@ -1,0 +1,70 @@
+name: Downstream Smoke
+
+# Pre-release guard: install the candidate SDK from this checkout, then a
+# released downstream integration on top, and exercise real call paths.
+# Trigger manually before cutting a release. Real calls need the
+# DASHSCOPE_API_KEY repository secret; without it the install + resolution
+# checks still run and the call step is skipped.
+#
+# Not covered yet: MetaGPT (upstream install blocked by an unpublished
+# lancedb pin, FoundationAgents/MetaGPT#2229; its SDK symbol contract is
+# covered by tests/legacy_1x), Dify tongyi plugin (plugin runtime, not pip),
+# LangChain4j / Spring AI Alibaba (Java matrix), AgentScope.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - integration: langchain-community
+            script: langchain_chat.py
+            pinned: false
+          - integration: llama-index-llms-dashscope
+            script: llamaindex_llm.py
+            pinned: true
+          - integration: qwen-agent
+            script: qwen_agent_chat.py
+            pinned: false
+    env:
+      DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install candidate SDK
+        run: pip install .
+      - name: Install integration (released version)
+        run: pip install ${{ matrix.integration }}
+      - name: Override pinned dashscope with the candidate
+        # llama-index-llms-dashscope 0.8.0 pins dashscope==1.22.2 and the
+        # previous step downgrades to it; restore the candidate without
+        # touching dependencies (runtime compat is what the call step checks).
+        if: ${{ matrix.pinned }}
+        run: pip install --force-reinstall --no-deps .
+      - name: Dependency resolution check
+        # The pinned leg intentionally violates the upstream pin, so
+        # pip check is expected to report a conflict there only.
+        run: pip check
+        continue-on-error: ${{ matrix.pinned }}
+      - name: Verify candidate SDK is in effect
+        run: |
+          python -c "import dashscope; print(dashscope.__version__, dashscope.__file__)"
+          python -c "import dashscope; assert dashscope.__version__ != '1.22.2', 'pinned dashscope not overridden'"
+      - name: Real call smoke
+        if: ${{ env.DASHSCOPE_API_KEY != '' }}
+        run: python tests/downstream_smoke/${{ matrix.script }}
+      - name: Real calls skipped (no secret)
+        if: ${{ env.DASHSCOPE_API_KEY == '' }}
+        run: echo "DASHSCOPE_API_KEY secret is not set; real-call smoke skipped."
