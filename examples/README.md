@@ -127,6 +127,9 @@ Uniform style: `client = dashscope.Client()` (reads the key from the `DASHSCOPE_
 | `agentstudio.py` | AgentStudio end-to-end quickstart via `client.agentstudio`: environment -> agent -> session -> streamed reply (plus an opt-in memory-store demo); AgentStudio is shared by the 1.x/2.0 generations and mounts on the 2.0 client | Yes |
 | `agentstudio_deployments.py` | Managed Agent deployments: create a cron-scheduled deployment, trigger a run, list runs | Yes |
 | `agentstudio_dynamic_workflows.py` | Published Workflow definitions and versions, explicit nulls, Agent bindings and archive cleanup | Yes |
+| `agentstudio_sandbox.py` | Sandbox template/build/instance lifecycle with explicit cleanup | Yes |
+| `agentstudio_sandbox_agent.py` | Harness Agent conversation with separate model credentials and instance release | Yes |
+| `agentstudio_sandbox_web_ui.py` | Native Web UI, instance/template reuse and preview cleanup | Yes |
 
 ## 04_real_world_scenarios — Real-world scenarios
 

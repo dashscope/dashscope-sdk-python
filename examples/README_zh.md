@@ -127,6 +127,9 @@ examples/
 | `agentstudio.py` | AgentStudio 端到端 quickstart（经 `client.agentstudio`）：环境 -> 智能体 -> 会话 -> 流式回复（另附可选的 memory store 演示）；AgentStudio 为 1.x/2.0 两代共用模块，挂载在 2.0 客户端上 | 是 |
 | `agentstudio_deployments.py` | 托管智能体部署：创建 cron 定时部署、触发运行、列出运行记录 | 是 |
 | `agentstudio_dynamic_workflows.py` | Workflow 定义与发布版本、显式空值、Agent 绑定及归档清理 | 是 |
+| `agentstudio_sandbox.py` | Sandbox 模板构建、实例连接与显式清理 | 是 |
+| `agentstudio_sandbox_agent.py` | Harness Agent 对话、独立模型凭据与实例释放 | 是 |
+| `agentstudio_sandbox_web_ui.py` | 原生 Web UI、实例/模板复用与预览清理 | 是 |
 
 ## 04_real_world_scenarios —— 真实场景
 
