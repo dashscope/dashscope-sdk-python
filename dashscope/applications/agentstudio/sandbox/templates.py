@@ -26,7 +26,10 @@ def _path(template_id: str) -> str:
 
 def _list(data) -> List[TemplateInfo]:
     if not isinstance(data, list):
-        raise SandboxAPIError("Template list must be an array", code="INVALID_RESPONSE")
+        raise SandboxAPIError(
+            "Template list must be an array",
+            code="INVALID_RESPONSE",
+        )
     return [TemplateInfo.from_dict(item) for item in data]
 
 
@@ -36,7 +39,9 @@ def _creation_fields(request: TemplateCreateRequest, resolved) -> dict:
         return fields
     image_name = request.image.image_name
     exact_url = request.from_image
+    # Only accept an exact, internally consistent image resolution.
     if (
+        # pylint: disable-next=too-many-boolean-expressions
         not isinstance(resolved, dict)
         or resolved.get("imageName") != image_name
         or not isinstance(resolved.get("imageUrl"), str)
@@ -49,7 +54,9 @@ def _creation_fields(request: TemplateCreateRequest, resolved) -> dict:
         )
     if request.image.supports_agent:
         fields["harnessType"] = (
-            "dsh" if request.image is OfficialImage.DEEPSEEK_HARNESS else "openclaw"
+            "dsh"
+            if request.image is OfficialImage.DEEPSEEK_HARNESS
+            else "openclaw"
         )
         fields["imageType"] = "MANAGED"
     fields["fromImage"] = resolved["imageUrl"]
@@ -61,7 +68,9 @@ def _check_build(status: BuildStatus) -> bool:
     normalized = status.status.upper()
     if normalized in _FAILED_BUILDS:
         raise SandboxAPIError(
-            "Template build failed", code="TEMPLATE_BUILD_FAILED", body=status.to_dict()
+            "Template build failed",
+            code="TEMPLATE_BUILD_FAILED",
+            body=status.to_dict(),
         )
     return normalized == "READY"
 
@@ -80,14 +89,16 @@ class TemplatesClient:
                 else None
             )
             resolved = self._http.request(
-                "GET", SANDBOX + "/images/" + request.image.image_name, params=params
+                "GET",
+                SANDBOX + "/images/" + request.image.image_name,
+                params=params,
             )
         return TemplateInfo.from_dict(
             self._http.request(
                 "POST",
                 SANDBOX + "/v3/templates",
                 json=_creation_fields(request, resolved),
-            )
+            ),
         )
 
     def list(self, limit: int = 100, page_no: int = 1) -> List[TemplateInfo]:
@@ -99,29 +110,47 @@ class TemplatesClient:
                     "limit": seconds(limit, "limit"),
                     "pageNo": seconds(page_no, "page_no"),
                 },
-            )
+            ),
         )
 
     def get(self, template_id: str) -> TemplateInfo:
-        return TemplateInfo.from_dict(self._http.request("GET", _path(template_id)))
-
-    def update(self, template_id: str, request: TemplateUpdateRequest) -> TemplateInfo:
         return TemplateInfo.from_dict(
-            self._http.request("PUT", _path(template_id), json=request.to_dict())
+            self._http.request("GET", _path(template_id)),
+        )
+
+    def update(
+        self,
+        template_id: str,
+        request: TemplateUpdateRequest,
+    ) -> TemplateInfo:
+        return TemplateInfo.from_dict(
+            self._http.request(
+                "PUT",
+                _path(template_id),
+                json=request.to_dict(),
+            ),
         )
 
     def build_status(self, template_id: str, build_id: str) -> BuildStatus:
         return BuildStatus.from_dict(
             self._http.request(
                 "GET",
-                _path(template_id) + "/builds/" + resource_id(build_id) + "/status",
-            )
+                _path(template_id)
+                + "/builds/"
+                + resource_id(build_id)
+                + "/status",
+            ),
         )
 
     def wait_ready(
-        self, template_id: str, build_id: str, timeout: float = 600
+        self,
+        template_id: str,
+        build_id: str,
+        timeout: float = 600,
     ) -> BuildStatus:
-        path = _path(template_id) + "/builds/" + resource_id(build_id) + "/status"
+        path = (
+            _path(template_id) + "/builds/" + resource_id(build_id) + "/status"
+        )
         end = deadline(timeout)
         last_status = None
         while True:
@@ -129,19 +158,30 @@ class TemplatesClient:
             try:
                 status = BuildStatus.from_dict(
                     self._http.request(
-                        "GET", path, timeout=min(self._http.timeout, budget)
-                    )
+                        "GET",
+                        path,
+                        timeout=min(self._http.timeout, budget),
+                    ),
                 )
             except SandboxAPIError as error:
-                if error.code == "REQUEST_TIMEOUT" and budget <= self._http.timeout:
-                    raise SandboxWaitTimeoutError(template_id, last_status) from error
+                if (
+                    error.code == "REQUEST_TIMEOUT"
+                    and budget <= self._http.timeout
+                ):
+                    raise SandboxWaitTimeoutError(
+                        template_id,
+                        last_status,
+                    ) from error
                 raise
             last_status = status.status
             remaining(end, template_id, last_status)
             if _check_build(status):
                 return status
             time.sleep(
-                min(self._http.poll_interval, remaining(end, template_id, last_status))
+                min(
+                    self._http.poll_interval,
+                    remaining(end, template_id, last_status),
+                ),
             )
 
     def delete(self, template_id: str) -> None:
@@ -161,17 +201,23 @@ class AsyncTemplatesClient:
                 else None
             )
             resolved = await self._http.request(
-                "GET", SANDBOX + "/images/" + request.image.image_name, params=params
+                "GET",
+                SANDBOX + "/images/" + request.image.image_name,
+                params=params,
             )
         return TemplateInfo.from_dict(
             await self._http.request(
                 "POST",
                 SANDBOX + "/v3/templates",
                 json=_creation_fields(request, resolved),
-            )
+            ),
         )
 
-    async def list(self, limit: int = 100, page_no: int = 1) -> List[TemplateInfo]:
+    async def list(
+        self,
+        limit: int = 100,
+        page_no: int = 1,
+    ) -> List[TemplateInfo]:
         return _list(
             await self._http.request(
                 "GET",
@@ -180,33 +226,51 @@ class AsyncTemplatesClient:
                     "limit": seconds(limit, "limit"),
                     "pageNo": seconds(page_no, "page_no"),
                 },
-            )
+            ),
         )
 
     async def get(self, template_id: str) -> TemplateInfo:
         return TemplateInfo.from_dict(
-            await self._http.request("GET", _path(template_id))
+            await self._http.request("GET", _path(template_id)),
         )
 
     async def update(
-        self, template_id: str, request: TemplateUpdateRequest
+        self,
+        template_id: str,
+        request: TemplateUpdateRequest,
     ) -> TemplateInfo:
         return TemplateInfo.from_dict(
-            await self._http.request("PUT", _path(template_id), json=request.to_dict())
+            await self._http.request(
+                "PUT",
+                _path(template_id),
+                json=request.to_dict(),
+            ),
         )
 
-    async def build_status(self, template_id: str, build_id: str) -> BuildStatus:
+    async def build_status(
+        self,
+        template_id: str,
+        build_id: str,
+    ) -> BuildStatus:
         return BuildStatus.from_dict(
             await self._http.request(
                 "GET",
-                _path(template_id) + "/builds/" + resource_id(build_id) + "/status",
-            )
+                _path(template_id)
+                + "/builds/"
+                + resource_id(build_id)
+                + "/status",
+            ),
         )
 
     async def wait_ready(
-        self, template_id: str, build_id: str, timeout: float = 600
+        self,
+        template_id: str,
+        build_id: str,
+        timeout: float = 600,
     ) -> BuildStatus:
-        path = _path(template_id) + "/builds/" + resource_id(build_id) + "/status"
+        path = (
+            _path(template_id) + "/builds/" + resource_id(build_id) + "/status"
+        )
         end = deadline(timeout)
         last_status = None
         while True:
@@ -214,19 +278,30 @@ class AsyncTemplatesClient:
             try:
                 status = BuildStatus.from_dict(
                     await self._http.request(
-                        "GET", path, timeout=min(self._http.timeout, budget)
-                    )
+                        "GET",
+                        path,
+                        timeout=min(self._http.timeout, budget),
+                    ),
                 )
             except SandboxAPIError as error:
-                if error.code == "REQUEST_TIMEOUT" and budget <= self._http.timeout:
-                    raise SandboxWaitTimeoutError(template_id, last_status) from error
+                if (
+                    error.code == "REQUEST_TIMEOUT"
+                    and budget <= self._http.timeout
+                ):
+                    raise SandboxWaitTimeoutError(
+                        template_id,
+                        last_status,
+                    ) from error
                 raise
             last_status = status.status
             remaining(end, template_id, last_status)
             if _check_build(status):
                 return status
             await asyncio.sleep(
-                min(self._http.poll_interval, remaining(end, template_id, last_status))
+                min(
+                    self._http.poll_interval,
+                    remaining(end, template_id, last_status),
+                ),
             )
 
     async def delete(self, template_id: str) -> None:

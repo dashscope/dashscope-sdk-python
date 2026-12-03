@@ -32,7 +32,11 @@ class SandboxClient:
         http_client: Optional[httpx.Client] = None,
     ) -> None:
         self._transport = Transport(
-            base_url, api_key, timeout, poll_interval, http_client
+            base_url,
+            api_key,
+            timeout,
+            poll_interval,
+            http_client,
         )
         self.agents = AgentsClient(self._transport)
         self.sandboxes = SandboxesClient(self._transport)
@@ -62,7 +66,11 @@ class AsyncSandboxClient:
         http_client: Optional[httpx.AsyncClient] = None,
     ) -> None:
         self._transport = AsyncTransport(
-            base_url, api_key, timeout, poll_interval, http_client
+            base_url,
+            api_key,
+            timeout,
+            poll_interval,
+            http_client,
         )
         self.agents = AsyncAgentsClient(self._transport)
         self.sandboxes = AsyncSandboxesClient(self._transport)

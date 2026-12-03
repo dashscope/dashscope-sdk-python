@@ -5,7 +5,16 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Dict, Generic, List, Literal, Mapping, Optional, TypeVar
+from typing import (
+    Any,
+    Dict,
+    Generic,
+    List,
+    Literal,
+    Mapping,
+    Optional,
+    TypeVar,
+)
 
 from pydantic import (
     AliasChoices,
@@ -24,7 +33,9 @@ from ._validation import http_url, required, resource_id, seconds
 
 class Record(BaseModel):
     model_config = ConfigDict(
-        populate_by_name=True, extra="allow", hide_input_in_errors=True
+        populate_by_name=True,
+        extra="allow",
+        hide_input_in_errors=True,
     )
 
     @classmethod
@@ -33,7 +44,8 @@ class Record(BaseModel):
             return cls.model_validate(data)
         except ValidationError:
             raise SandboxAPIError(
-                "Invalid Sandbox response", code="INVALID_RESPONSE"
+                "Invalid Sandbox response",
+                code="INVALID_RESPONSE",
             ) from None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -93,8 +105,16 @@ class ModelConfig(Input):
         if not self.base_url and (self.model_id or self.api_key):
             raise ValueError("base_url is required when configuring a model")
         if self.base_url:
-            object.__setattr__(self, "base_url", http_url(self.base_url, "base_url"))
-            object.__setattr__(self, "model_id", self.model_id or "qwen3.7-plus")
+            object.__setattr__(
+                self,
+                "base_url",
+                http_url(self.base_url, "base_url"),
+            )
+            object.__setattr__(
+                self,
+                "model_id",
+                self.model_id or "qwen3.7-plus",
+            )
         return self
 
 
@@ -145,7 +165,9 @@ class LaunchRequest(Input):
                     self.compute,
                 )
             ):
-                raise ValueError("template_id conflicts with new-template settings")
+                raise ValueError(
+                    "template_id conflicts with new-template settings",
+                )
         elif image is not None and self.image_name is None:
             object.__setattr__(self, "image_name", image.value)
         return self
@@ -154,7 +176,10 @@ class LaunchRequest(Input):
 class FileMount(Input):
     origin_file_id: str = Field(alias="originFileId")
     mount_path: str = Field(alias="mountPath")
-    origin_file_name: Optional[str] = Field(default=None, alias="originFileName")
+    origin_file_name: Optional[str] = Field(
+        default=None,
+        alias="originFileName",
+    )
 
     @model_validator(mode="after")
     def validate_mount(self):
@@ -166,7 +191,9 @@ class FileMount(Input):
             or any(part in (".", "..") for part in path.split("/"))
             or any(ord(c) < 32 or ord(c) == 127 for c in path)
         ):
-            raise ValueError("mount_path must be a file under workspace/uploads")
+            raise ValueError(
+                "mount_path must be a file under workspace/uploads",
+            )
         return self
 
 
@@ -175,8 +202,11 @@ class TemplateCreateRequest(Input):
     image: Optional[OfficialImage] = Field(default=None, exclude=True)
     from_image: Optional[str] = Field(default=None, alias="fromImage")
     image_name: Optional[str] = Field(default=None, alias="imageName")
-    harness_type: Optional[Literal["dsh", "openclaw", "codex", "hermes"]] = Field(
-        default=None, alias="harnessType"
+    harness_type: Optional[
+        Literal["dsh", "openclaw", "codex", "hermes"]
+    ] = Field(
+        default=None,
+        alias="harnessType",
     )
     cpu_count: int = Field(alias="cpuCount", gt=0, strict=True)
     memory_mb: int = Field(alias="memoryMB", gt=0, strict=True)
@@ -186,14 +216,24 @@ class TemplateCreateRequest(Input):
         alias="modelConfig",
         validation_alias=AliasChoices("model_config", "modelConfig"),
     )
-    env_config: Optional[Dict[str, str]] = Field(default=None, alias="envConfig")
-    network_config: Optional[Dict[str, Any]] = Field(
-        default=None, alias="networkConfig"
+    env_config: Optional[Dict[str, str]] = Field(
+        default=None,
+        alias="envConfig",
     )
-    hook_config: Optional[Dict[str, Any]] = Field(default=None, alias="hookConfig")
+    network_config: Optional[Dict[str, Any]] = Field(
+        default=None,
+        alias="networkConfig",
+    )
+    hook_config: Optional[Dict[str, Any]] = Field(
+        default=None,
+        alias="hookConfig",
+    )
     mounts: Optional[List[FileMount]] = Field(default=None, alias="mntConfig")
     auto_pause_time: Optional[int] = Field(default=None, alias="autoPauseTime")
-    max_running_timeout: Optional[int] = Field(default=None, alias="maxRunningTimeout")
+    max_running_timeout: Optional[int] = Field(
+        default=None,
+        alias="maxRunningTimeout",
+    )
 
     @field_validator("model")
     @classmethod
@@ -210,7 +250,9 @@ class TemplateCreateRequest(Input):
             "baseUrl": model.base_url,
             "apiKey": model.api_key,
         }
-        return {name: value for name, value in values.items() if value is not None}
+        return {
+            name: value for name, value in values.items() if value is not None
+        }
 
     @field_validator("name")
     @classmethod
@@ -223,7 +265,9 @@ class TemplateCreateRequest(Input):
             if not self.image.supports_agent:
                 raise ValueError("harness_type requires a Harness image")
             expected = (
-                "dsh" if self.image is OfficialImage.DEEPSEEK_HARNESS else "openclaw"
+                "dsh"
+                if self.image is OfficialImage.DEEPSEEK_HARNESS
+                else "openclaw"
             )
             if self.harness_type != expected:
                 raise ValueError("harness_type must match the selected image")
@@ -232,37 +276,70 @@ class TemplateCreateRequest(Input):
     @field_validator("auto_pause_time", "max_running_timeout", mode="before")
     @classmethod
     def validate_lifetime(cls, value, info):
-        return None if value is None else seconds(value, info.field_name, 300, 604800)
+        return (
+            None
+            if value is None
+            else seconds(value, info.field_name, 300, 604800)
+        )
 
 
 class TemplateUpdateRequest(Input):
     name: Optional[str] = None
     from_image: Optional[str] = Field(default=None, alias="fromImage")
     image_name: Optional[str] = Field(default=None, alias="imageName")
-    harness_type: Optional[Literal["dsh", "openclaw", "codex", "hermes"]] = Field(
-        default=None, alias="harnessType"
+    harness_type: Optional[
+        Literal["dsh", "openclaw", "codex", "hermes"]
+    ] = Field(
+        default=None,
+        alias="harnessType",
     )
-    cpu_count: Optional[int] = Field(default=None, alias="cpuCount", gt=0, strict=True)
-    memory_mb: Optional[int] = Field(default=None, alias="memoryMB", gt=0, strict=True)
+    cpu_count: Optional[int] = Field(
+        default=None,
+        alias="cpuCount",
+        gt=0,
+        strict=True,
+    )
+    memory_mb: Optional[int] = Field(
+        default=None,
+        alias="memoryMB",
+        gt=0,
+        strict=True,
+    )
     description: Optional[str] = None
-    env_config: Optional[Dict[str, str]] = Field(default=None, alias="envConfig")
-    network_config: Optional[Dict[str, Any]] = Field(
-        default=None, alias="networkConfig"
+    env_config: Optional[Dict[str, str]] = Field(
+        default=None,
+        alias="envConfig",
     )
-    hook_config: Optional[Dict[str, Any]] = Field(default=None, alias="hookConfig")
+    network_config: Optional[Dict[str, Any]] = Field(
+        default=None,
+        alias="networkConfig",
+    )
+    hook_config: Optional[Dict[str, Any]] = Field(
+        default=None,
+        alias="hookConfig",
+    )
     mounts: Optional[List[FileMount]] = Field(default=None, alias="mntConfig")
     auto_pause_time: Optional[int] = Field(default=None, alias="autoPauseTime")
-    max_running_timeout: Optional[int] = Field(default=None, alias="maxRunningTimeout")
+    max_running_timeout: Optional[int] = Field(
+        default=None,
+        alias="maxRunningTimeout",
+    )
 
     @field_validator("auto_pause_time", "max_running_timeout", mode="before")
     @classmethod
     def validate_lifetime(cls, value, info):
-        return None if value is None else seconds(value, info.field_name, 300, 604800)
+        return (
+            None
+            if value is None
+            else seconds(value, info.field_name, 300, 604800)
+        )
 
     @model_validator(mode="after")
     def paired_compute(self):
         if (self.cpu_count is None) != (self.memory_mb is None):
-            raise ValueError("cpu_count and memory_mb must be updated together")
+            raise ValueError(
+                "cpu_count and memory_mb must be updated together",
+            )
         if self.name is not None:
             required(self.name, "name")
         return self
@@ -274,15 +351,20 @@ class SandboxCreateRequest(Input):
     env_vars: Optional[Dict[str, str]] = Field(default=None, alias="envVars")
     metadata: Optional[Dict[str, str]] = None
     allow_internet_access: Optional[bool] = Field(
-        default=None, alias="allowInternetAccess"
+        default=None,
+        alias="allowInternetAccess",
     )
     secure: Optional[bool] = None
     auto_pause: Optional[bool] = Field(default=None, alias="autoPause")
-    auto_pause_memory: Optional[bool] = Field(default=None, alias="autoPauseMemory")
+    auto_pause_memory: Optional[bool] = Field(
+        default=None,
+        alias="autoPauseMemory",
+    )
     auto_resume: Optional[bool] = Field(default=None, alias="autoResume")
     network: Optional[Dict[str, Any]] = None
     volume_mounts: Optional[List[Dict[str, Any]]] = Field(
-        default=None, alias="volumeMounts"
+        default=None,
+        alias="volumeMounts",
     )
     mcp: Optional[Dict[str, Any]] = None
 
@@ -325,7 +407,10 @@ class TemplateMount(Record):
 
     origin_file_id: Optional[str] = Field(default=None, alias="originFileId")
     mount_path: Optional[str] = Field(default=None, alias="mountPath")
-    origin_file_name: Optional[str] = Field(default=None, alias="originFileName")
+    origin_file_name: Optional[str] = Field(
+        default=None,
+        alias="originFileName",
+    )
 
 
 class TemplateInfo(Record):
@@ -344,7 +429,10 @@ class TemplateInfo(Record):
     image_name: Optional[str] = Field(default=None, alias="imageName")
     image_type: Optional[str] = Field(default=None, alias="imageType")
     env_config: Dict[str, str] = Field(default_factory=dict, alias="envConfig")
-    mounts: List[TemplateMount] = Field(default_factory=list, alias="mntConfig")
+    mounts: List[TemplateMount] = Field(
+        default_factory=list,
+        alias="mntConfig",
+    )
     builds: List[Dict[str, Any]] = Field(default_factory=list)
 
     @field_validator("env_config", "mounts", "builds", mode="before")
@@ -364,7 +452,11 @@ class TemplateInfo(Record):
         if not data.get("templateName") and data.get("names"):
             data["templateName"] = data["names"][0]
         builds = data.get("builds")
-        if isinstance(builds, list) and builds and isinstance(builds[0], Mapping):
+        if (
+            isinstance(builds, list)
+            and builds
+            and isinstance(builds[0], Mapping)
+        ):
             first = builds[0]
             data.setdefault("buildID", first.get("buildID"))
             data.setdefault("buildStatus", first.get("status"))
@@ -376,10 +468,14 @@ class SandboxConnection(Record):
     envd_url: Optional[str] = Field(default=None, alias="envdUrl", repr=False)
     envd_version: Optional[str] = Field(default=None, alias="envdVersion")
     envd_access_token: Optional[str] = Field(
-        default=None, alias="envdAccessToken", repr=False
+        default=None,
+        alias="envdAccessToken",
+        repr=False,
     )
     traffic_access_token: Optional[str] = Field(
-        default=None, alias="trafficAccessToken", repr=False
+        default=None,
+        alias="trafficAccessToken",
+        repr=False,
     )
 
 
@@ -399,7 +495,10 @@ class SandboxInfo(Record):
     metadata: Dict[str, str] = Field(default_factory=dict)
     started_at: Optional[str] = Field(default=None, alias="startedAt")
     end_at: Optional[str] = Field(default=None, alias="endAt")
-    connection: SandboxConnection = Field(default_factory=SandboxConnection, repr=False)
+    connection: SandboxConnection = Field(
+        default_factory=SandboxConnection,
+        repr=False,
+    )
 
     @field_validator("metadata", mode="before")
     @classmethod
@@ -439,7 +538,9 @@ class AgentInstanceInfo(Record):
     default_session_id: Optional[str] = None
     sandbox_id: Optional[str] = None
     model: Optional[Dict[str, Any]] = Field(
-        default=None, alias="model_config", repr=False
+        default=None,
+        alias="model_config",
+        repr=False,
     )
     compute: Optional[Compute] = None
     capabilities: Dict[str, Any] = Field(default_factory=dict)

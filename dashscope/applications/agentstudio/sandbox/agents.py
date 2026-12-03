@@ -39,7 +39,11 @@ _TURN_TERMINAL = _OPERATION_TERMINAL | {"CANCELLED"}
 
 
 def _page_params(limit: int, cursor: Optional[str]) -> dict:
-    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or not 1 <= limit <= 100
+    ):
         raise ValueError("limit must be between 1 and 100")
     params: dict[str, Any] = {"limit": limit}
     if cursor is not None:
@@ -50,7 +54,10 @@ def _page_params(limit: int, cursor: Optional[str]) -> dict:
 def _response_id(data: dict, name: str) -> str:
     value = data.get(name)
     if not isinstance(value, str) or not value.strip():
-        raise SandboxAPIError("Missing response identifier", code="INVALID_RESPONSE")
+        raise SandboxAPIError(
+            "Missing response identifier",
+            code="INVALID_RESPONSE",
+        )
     resource_id(value)
     return value
 
@@ -60,7 +67,7 @@ def _operation_result(info: AgentOperationInfo) -> AgentOperationInfo:
         error = info.error
         code = error.get("code") if isinstance(error, dict) else None
         failure = SandboxAPIError(
-            "Operation {} ended with {}".format(info.id, info.status),
+            f"Operation {info.id} ended with {info.status}",
             code=code or "OPERATION_" + info.status,
             outcome_unknown=info.status == "UNKNOWN",
         )
@@ -83,7 +90,10 @@ def _wait(
         budget = remaining(end, identifier, status)
         try:
             data = transport.request(
-                "GET", path, agent=True, timeout=min(transport.timeout, budget)
+                "GET",
+                path,
+                agent=True,
+                timeout=min(transport.timeout, budget),
             )
         except SandboxAPIError as error:
             if error.code == "REQUEST_TIMEOUT" and budget <= transport.timeout:
@@ -93,7 +103,9 @@ def _wait(
         remaining(end, identifier, status)
         if status in terminal:
             return data
-        time.sleep(min(transport.poll_interval, remaining(end, identifier, status)))
+        time.sleep(
+            min(transport.poll_interval, remaining(end, identifier, status)),
+        )
 
 
 async def _await(
@@ -109,7 +121,10 @@ async def _await(
         budget = remaining(end, identifier, status)
         try:
             data = await transport.request(
-                "GET", path, agent=True, timeout=min(transport.timeout, budget)
+                "GET",
+                path,
+                agent=True,
+                timeout=min(transport.timeout, budget),
             )
         except SandboxAPIError as error:
             if error.code == "REQUEST_TIMEOUT" and budget <= transport.timeout:
@@ -120,7 +135,7 @@ async def _await(
         if status in terminal:
             return data
         await asyncio.sleep(
-            min(transport.poll_interval, remaining(end, identifier, status))
+            min(transport.poll_interval, remaining(end, identifier, status)),
         )
 
 
@@ -159,13 +174,17 @@ def _prompt(
 
 
 def _upload_source(
-    name_or_path: Union[str, Path], stream: Optional[BinaryIO], size_bytes: int
+    name_or_path: Union[str, Path],
+    stream: Optional[BinaryIO],
+    size_bytes: int,
 ) -> tuple[str, BinaryIO, int]:
     if stream is None:
         path = Path(name_or_path)
         if not path.is_file():
             raise ValueError("upload path must be a regular file")
         name = filename(path.name)
+        # Upload owns this stream after the metadata read succeeds.
+        # pylint: disable-next=consider-using-with
         source = path.open("rb")
         try:
             return name, source, path.stat().st_size
@@ -191,7 +210,8 @@ def _uploaded(data: dict, identifier: str, size: int) -> UploadedFile:
         size >= 0 and uploaded.size_bytes != size
     ):
         raise SandboxAPIError(
-            "Uploaded file does not match the instance or size", code="INVALID_RESPONSE"
+            "Uploaded file does not match the instance or size",
+            code="INVALID_RESPONSE",
         )
     return uploaded
 
@@ -202,15 +222,21 @@ class AgentsClient:
 
     def template_config(self) -> AgentTemplateConfig:
         return AgentTemplateConfig.from_dict(
-            self._transport.request("GET", AGENT + "/template-config", agent=True)
+            self._transport.request(
+                "GET",
+                AGENT + "/template-config",
+                agent=True,
+            ),
         )
 
     def launch_async(self, request: LaunchRequest) -> LaunchOperation:
-        """Accept a launch operation without waiting for the instance to become ready."""
+        """Accept launch without waiting for the instance to become ready."""
         return self._launch(request)
 
     def _launch(
-        self, request: LaunchRequest, timeout: Optional[float] = None
+        self,
+        request: LaunchRequest,
+        timeout: Optional[float] = None,
     ) -> LaunchOperation:
         data = self._transport.request(
             "POST",
@@ -220,36 +246,54 @@ class AgentsClient:
             timeout=timeout,
         )
         return LaunchOperation(
-            self, _response_id(data, "instance_id"), _response_id(data, "operation_id")
+            self,
+            _response_id(data, "instance_id"),
+            _response_id(data, "operation_id"),
         )
 
-    def launch(self, request: LaunchRequest, timeout: float = 600) -> AgentHandle:
+    def launch(
+        self,
+        request: LaunchRequest,
+        timeout: float = 600,
+    ) -> AgentHandle:
         end = deadline(timeout)
         operation = self._launch(
-            request, min(self._transport.timeout, remaining(end, "launch", "PENDING"))
+            request,
+            min(self._transport.timeout, remaining(end, "launch", "PENDING")),
         )
-        return operation.wait(remaining(end, operation.operation_id, "PENDING"))
+        return operation.wait(
+            remaining(end, operation.operation_id, "PENDING"),
+        )
 
     def list_instances(
-        self, limit: int = 50, cursor: Optional[str] = None
+        self,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentInstanceInfo]:
         data = self._transport.request(
-            "GET", AGENT + "/instances", params=_page_params(limit, cursor), agent=True
+            "GET",
+            AGENT + "/instances",
+            params=_page_params(limit, cursor),
+            agent=True,
         )
         return AgentPage[AgentInstanceInfo].from_dict(data)
 
     def get_instance(self, instance_id: str) -> AgentInstanceInfo:
         return AgentInstanceInfo.from_dict(
             self._transport.request(
-                "GET", AGENT + "/instances/" + resource_id(instance_id), agent=True
-            )
+                "GET",
+                AGENT + "/instances/" + resource_id(instance_id),
+                agent=True,
+            ),
         )
 
     def connect(self, instance_id: str) -> AgentHandle:
         return self._connect(instance_id)
 
     def _connect(
-        self, instance_id: str, timeout: Optional[float] = None
+        self,
+        instance_id: str,
+        timeout: Optional[float] = None,
     ) -> AgentHandle:
         data = self._transport.request(
             "GET",
@@ -260,7 +304,7 @@ class AgentsClient:
         info = AgentInstanceInfo.from_dict(data)
         if info.state != "READY":
             raise SandboxAPIError(
-                "Instance {} is not ready".format(instance_id),
+                f"Instance {instance_id} is not ready",
                 code="INSTANCE_NOT_READY",
             )
         return AgentHandle(
@@ -272,7 +316,9 @@ class AgentsClient:
 
     def release(self, instance_id: str) -> OperationHandle:
         data = self._transport.request(
-            "DELETE", AGENT + "/instances/" + resource_id(instance_id), agent=True
+            "DELETE",
+            AGENT + "/instances/" + resource_id(instance_id),
+            agent=True,
         )
         return self.operation(_response_id(data, "operation_id"))
 
@@ -286,7 +332,10 @@ class AgentsClient:
         return TurnHandle(self._transport, turn_id)
 
     def list_sessions(
-        self, instance_id: str, limit: int = 50, cursor: Optional[str] = None
+        self,
+        instance_id: str,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentSessionInfo]:
         data = self._transport.request(
             "GET",
@@ -298,7 +347,12 @@ class AgentsClient:
 
 
 class LaunchOperation:
-    def __init__(self, agents: AgentsClient, instance_id: str, operation_id: str):
+    def __init__(
+        self,
+        agents: AgentsClient,
+        instance_id: str,
+        operation_id: str,
+    ):
         self._agents = agents
         self.instance_id = instance_id
         self.operation_id = operation_id
@@ -306,19 +360,29 @@ class LaunchOperation:
     def wait(self, timeout: float = 600) -> AgentHandle:
         end = deadline(timeout)
         self._agents.operation(self.operation_id).wait(
-            remaining(end, self.operation_id, "PENDING")
+            remaining(end, self.operation_id, "PENDING"),
         )
         budget = remaining(end, self.operation_id, "SUCCEEDED")
         try:
+            # Internal SDK coordination preserves transport/resource ownership.
+            # pylint: disable-next=protected-access
             handle = self._agents._connect(
-                self.instance_id, min(self._agents._transport.timeout, budget)
+                self.instance_id,
+                # Internal SDK coordination preserves transport/resource ownership.
+                # pylint: disable-next=protected-access
+                min(self._agents._transport.timeout, budget),
             )
         except SandboxAPIError as error:
             if (
                 error.code == "REQUEST_TIMEOUT"
+                # Internal SDK coordination preserves transport/resource ownership.
+                # pylint: disable-next=protected-access
                 and budget <= self._agents._transport.timeout
             ):
-                raise SandboxWaitTimeoutError(self.operation_id, "SUCCEEDED") from error
+                raise SandboxWaitTimeoutError(
+                    self.operation_id,
+                    "SUCCEEDED",
+                ) from error
             raise
         remaining(end, self.operation_id, "SUCCEEDED")
         return handle
@@ -336,7 +400,11 @@ class AgentHandle:
         self.id = instance_id
         self._transport = transport
         self._info = info
-        self.default_session = SessionHandle(transport, default_session_id, instance_id)
+        self.default_session = SessionHandle(
+            transport,
+            default_session_id,
+            instance_id,
+        )
 
     def get(self) -> AgentInstanceInfo:
         self._info = AgentsClient(self._transport).get_instance(self.id)
@@ -352,12 +420,22 @@ class AgentHandle:
             json={},
             agent=True,
         )
-        return SessionHandle(self._transport, _response_id(data, "session_id"), self.id)
+        return SessionHandle(
+            self._transport,
+            _response_id(data, "session_id"),
+            self.id,
+        )
 
     def list_sessions(
-        self, limit: int = 50, cursor: Optional[str] = None
+        self,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentSessionInfo]:
-        return AgentsClient(self._transport).list_sessions(self.id, limit, cursor)
+        return AgentsClient(self._transport).list_sessions(
+            self.id,
+            limit,
+            cursor,
+        )
 
     def upload(
         self,
@@ -397,7 +475,10 @@ class AgentHandle:
 
 class SessionHandle:
     def __init__(
-        self, transport: Transport, session_id: str, instance_id: Optional[str] = None
+        self,
+        transport: Transport,
+        session_id: str,
+        instance_id: Optional[str] = None,
     ):
         self.id = session_id
         self._transport = transport
@@ -408,17 +489,30 @@ class SessionHandle:
         return self.submit_with_files(text, (), deadline_seconds)
 
     def submit_with_files(
-        self, text: str, files: Sequence[UploadedFile], deadline_seconds: int = 120
+        self,
+        text: str,
+        files: Sequence[UploadedFile],
+        deadline_seconds: int = 120,
     ) -> TurnHandle:
         body = _prompt(text, files, deadline_seconds, self._instance_id)
-        data = self._transport.request("POST", self._path, json=body, agent=True)
+        data = self._transport.request(
+            "POST",
+            self._path,
+            json=body,
+            agent=True,
+        )
         return TurnHandle(self._transport, _response_id(data, "turn_id"))
 
     def list_turns(
-        self, limit: int = 50, cursor: Optional[str] = None
+        self,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentTurnInfo]:
         data = self._transport.request(
-            "GET", self._path, params=_page_params(limit, cursor), agent=True
+            "GET",
+            self._path,
+            params=_page_params(limit, cursor),
+            agent=True,
         )
         return AgentPage[AgentTurnInfo].from_dict(data)
 
@@ -431,12 +525,18 @@ class OperationHandle:
 
     def get(self) -> AgentOperationInfo:
         return AgentOperationInfo.from_dict(
-            self._transport.request("GET", self._path, agent=True)
+            self._transport.request("GET", self._path, agent=True),
         )
 
     def wait(self, timeout: float = 600) -> AgentOperationInfo:
         info = AgentOperationInfo.from_dict(
-            _wait(self._transport, self._path, self.id, timeout, _OPERATION_TERMINAL)
+            _wait(
+                self._transport,
+                self._path,
+                self.id,
+                timeout,
+                _OPERATION_TERMINAL,
+            ),
         )
         return _operation_result(info)
 
@@ -449,23 +549,41 @@ class TurnHandle:
 
     def get(self) -> TurnResult:
         return TurnResult.from_dict(
-            self._transport.request("GET", self._path, agent=True)
+            self._transport.request("GET", self._path, agent=True),
         )
 
     def wait(self, timeout: float = 180) -> TurnResult:
         return TurnResult.from_dict(
-            _wait(self._transport, self._path, self.id, timeout, _TURN_TERMINAL)
+            _wait(
+                self._transport,
+                self._path,
+                self.id,
+                timeout,
+                _TURN_TERMINAL,
+            ),
         )
 
     def cancel(self) -> TurnResult:
-        """Request cancellation; only a returned CANCELLED status confirms cancellation."""
+        """Request cancellation; only returned CANCELLED confirms it."""
         return TurnResult.from_dict(
-            self._transport.request("POST", self._path + "/cancel", agent=True)
+            self._transport.request(
+                "POST",
+                self._path + "/cancel",
+                agent=True,
+            ),
         )
 
-    def subscribe(self, callback=None, after_sequence: int = 0) -> EventSubscription:
+    def subscribe(
+        self,
+        callback=None,
+        after_sequence: int = 0,
+    ) -> EventSubscription:
         return EventSubscription(
-            self._transport, self._path, self.id, after_sequence, callback
+            self._transport,
+            self._path,
+            self.id,
+            after_sequence,
+            callback,
         )
 
 
@@ -475,15 +593,24 @@ class AsyncAgentsClient:
 
     async def template_config(self) -> AgentTemplateConfig:
         return AgentTemplateConfig.from_dict(
-            await self._transport.request("GET", AGENT + "/template-config", agent=True)
+            await self._transport.request(
+                "GET",
+                AGENT + "/template-config",
+                agent=True,
+            ),
         )
 
-    async def launch_async(self, request: LaunchRequest) -> AsyncLaunchOperation:
+    async def launch_async(
+        self,
+        request: LaunchRequest,
+    ) -> AsyncLaunchOperation:
         """Accept a launch operation without waiting for instance readiness."""
         return await self._launch(request)
 
     async def _launch(
-        self, request: LaunchRequest, timeout: Optional[float] = None
+        self,
+        request: LaunchRequest,
+        timeout: Optional[float] = None,
     ) -> AsyncLaunchOperation:
         data = await self._transport.request(
             "POST",
@@ -493,38 +620,54 @@ class AsyncAgentsClient:
             timeout=timeout,
         )
         return AsyncLaunchOperation(
-            self, _response_id(data, "instance_id"), _response_id(data, "operation_id")
+            self,
+            _response_id(data, "instance_id"),
+            _response_id(data, "operation_id"),
         )
 
     async def launch(
-        self, request: LaunchRequest, timeout: float = 600
+        self,
+        request: LaunchRequest,
+        timeout: float = 600,
     ) -> AsyncAgentHandle:
         end = deadline(timeout)
         operation = await self._launch(
-            request, min(self._transport.timeout, remaining(end, "launch", "PENDING"))
+            request,
+            min(self._transport.timeout, remaining(end, "launch", "PENDING")),
         )
-        return await operation.wait(remaining(end, operation.operation_id, "PENDING"))
+        return await operation.wait(
+            remaining(end, operation.operation_id, "PENDING"),
+        )
 
     async def list_instances(
-        self, limit: int = 50, cursor: Optional[str] = None
+        self,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentInstanceInfo]:
         data = await self._transport.request(
-            "GET", AGENT + "/instances", params=_page_params(limit, cursor), agent=True
+            "GET",
+            AGENT + "/instances",
+            params=_page_params(limit, cursor),
+            agent=True,
         )
         return AgentPage[AgentInstanceInfo].from_dict(data)
 
     async def get_instance(self, instance_id: str) -> AgentInstanceInfo:
         return AgentInstanceInfo.from_dict(
             await self._transport.request(
-                "GET", AGENT + "/instances/" + resource_id(instance_id), agent=True
-            )
+                "GET",
+                AGENT + "/instances/" + resource_id(instance_id),
+                agent=True,
+            ),
         )
 
     async def connect(self, instance_id: str) -> AsyncAgentHandle:
         return await self._connect(instance_id)
 
     async def _connect(
-        self, instance_id: str, timeout: Optional[float] = None
+        self,
+        instance_id: str,
+        timeout: Optional[float] = None,
     ) -> AsyncAgentHandle:
         data = await self._transport.request(
             "GET",
@@ -535,7 +678,7 @@ class AsyncAgentsClient:
         info = AgentInstanceInfo.from_dict(data)
         if info.state != "READY":
             raise SandboxAPIError(
-                "Instance {} is not ready".format(instance_id),
+                f"Instance {instance_id} is not ready",
                 code="INSTANCE_NOT_READY",
             )
         return AsyncAgentHandle(
@@ -547,7 +690,9 @@ class AsyncAgentsClient:
 
     async def release(self, instance_id: str) -> AsyncOperationHandle:
         data = await self._transport.request(
-            "DELETE", AGENT + "/instances/" + resource_id(instance_id), agent=True
+            "DELETE",
+            AGENT + "/instances/" + resource_id(instance_id),
+            agent=True,
         )
         return self.operation(_response_id(data, "operation_id"))
 
@@ -561,7 +706,10 @@ class AsyncAgentsClient:
         return AsyncTurnHandle(self._transport, turn_id)
 
     async def list_sessions(
-        self, instance_id: str, limit: int = 50, cursor: Optional[str] = None
+        self,
+        instance_id: str,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentSessionInfo]:
         data = await self._transport.request(
             "GET",
@@ -573,7 +721,12 @@ class AsyncAgentsClient:
 
 
 class AsyncLaunchOperation:
-    def __init__(self, agents: AsyncAgentsClient, instance_id: str, operation_id: str):
+    def __init__(
+        self,
+        agents: AsyncAgentsClient,
+        instance_id: str,
+        operation_id: str,
+    ):
         self._agents = agents
         self.instance_id = instance_id
         self.operation_id = operation_id
@@ -581,19 +734,29 @@ class AsyncLaunchOperation:
     async def wait(self, timeout: float = 600) -> AsyncAgentHandle:
         end = deadline(timeout)
         await self._agents.operation(self.operation_id).wait(
-            remaining(end, self.operation_id, "PENDING")
+            remaining(end, self.operation_id, "PENDING"),
         )
         budget = remaining(end, self.operation_id, "SUCCEEDED")
         try:
+            # Internal SDK coordination preserves transport/resource ownership.
+            # pylint: disable-next=protected-access
             handle = await self._agents._connect(
-                self.instance_id, min(self._agents._transport.timeout, budget)
+                self.instance_id,
+                # Internal SDK coordination preserves transport/resource ownership.
+                # pylint: disable-next=protected-access
+                min(self._agents._transport.timeout, budget),
             )
         except SandboxAPIError as error:
             if (
                 error.code == "REQUEST_TIMEOUT"
+                # Internal SDK coordination preserves transport/resource ownership.
+                # pylint: disable-next=protected-access
                 and budget <= self._agents._transport.timeout
             ):
-                raise SandboxWaitTimeoutError(self.operation_id, "SUCCEEDED") from error
+                raise SandboxWaitTimeoutError(
+                    self.operation_id,
+                    "SUCCEEDED",
+                ) from error
             raise
         remaining(end, self.operation_id, "SUCCEEDED")
         return handle
@@ -612,11 +775,15 @@ class AsyncAgentHandle:
         self._transport = transport
         self._info = info
         self.default_session = AsyncSessionHandle(
-            transport, default_session_id, instance_id
+            transport,
+            default_session_id,
+            instance_id,
         )
 
     async def get(self) -> AgentInstanceInfo:
-        self._info = await AsyncAgentsClient(self._transport).get_instance(self.id)
+        self._info = await AsyncAgentsClient(self._transport).get_instance(
+            self.id,
+        )
         return self._info
 
     async def get_info(self) -> AgentInstanceInfo:
@@ -630,14 +797,20 @@ class AsyncAgentHandle:
             agent=True,
         )
         return AsyncSessionHandle(
-            self._transport, _response_id(data, "session_id"), self.id
+            self._transport,
+            _response_id(data, "session_id"),
+            self.id,
         )
 
     async def list_sessions(
-        self, limit: int = 50, cursor: Optional[str] = None
+        self,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentSessionInfo]:
         return await AsyncAgentsClient(self._transport).list_sessions(
-            self.id, limit, cursor
+            self.id,
+            limit,
+            cursor,
         )
 
     async def upload(
@@ -667,12 +840,12 @@ class AsyncAgentHandle:
             async def content():
                 while True:
                     read = asyncio.create_task(
-                        asyncio.to_thread(next, chunks, sentinel)
+                        asyncio.to_thread(next, chunks, sentinel),
                     )
                     try:
                         chunk = await asyncio.shield(read)
                     except asyncio.CancelledError:
-                        # A running file read must finish before its owned stream closes.
+                        # Finish the running read before closing its owned stream.
                         await read
                         raise
                     if chunk is sentinel:
@@ -709,21 +882,38 @@ class AsyncSessionHandle:
         self._instance_id = instance_id
         self._path = AGENT + "/sessions/" + resource_id(session_id) + "/turns"
 
-    async def submit(self, text: str, deadline_seconds: int = 120) -> AsyncTurnHandle:
+    async def submit(
+        self,
+        text: str,
+        deadline_seconds: int = 120,
+    ) -> AsyncTurnHandle:
         return await self.submit_with_files(text, (), deadline_seconds)
 
     async def submit_with_files(
-        self, text: str, files: Sequence[UploadedFile], deadline_seconds: int = 120
+        self,
+        text: str,
+        files: Sequence[UploadedFile],
+        deadline_seconds: int = 120,
     ) -> AsyncTurnHandle:
         body = _prompt(text, files, deadline_seconds, self._instance_id)
-        data = await self._transport.request("POST", self._path, json=body, agent=True)
+        data = await self._transport.request(
+            "POST",
+            self._path,
+            json=body,
+            agent=True,
+        )
         return AsyncTurnHandle(self._transport, _response_id(data, "turn_id"))
 
     async def list_turns(
-        self, limit: int = 50, cursor: Optional[str] = None
+        self,
+        limit: int = 50,
+        cursor: Optional[str] = None,
     ) -> AgentPage[AgentTurnInfo]:
         data = await self._transport.request(
-            "GET", self._path, params=_page_params(limit, cursor), agent=True
+            "GET",
+            self._path,
+            params=_page_params(limit, cursor),
+            agent=True,
         )
         return AgentPage[AgentTurnInfo].from_dict(data)
 
@@ -736,14 +926,18 @@ class AsyncOperationHandle:
 
     async def get(self) -> AgentOperationInfo:
         return AgentOperationInfo.from_dict(
-            await self._transport.request("GET", self._path, agent=True)
+            await self._transport.request("GET", self._path, agent=True),
         )
 
     async def wait(self, timeout: float = 600) -> AgentOperationInfo:
         info = AgentOperationInfo.from_dict(
             await _await(
-                self._transport, self._path, self.id, timeout, _OPERATION_TERMINAL
-            )
+                self._transport,
+                self._path,
+                self.id,
+                timeout,
+                _OPERATION_TERMINAL,
+            ),
         )
         return _operation_result(info)
 
@@ -756,23 +950,39 @@ class AsyncTurnHandle:
 
     async def get(self) -> TurnResult:
         return TurnResult.from_dict(
-            await self._transport.request("GET", self._path, agent=True)
+            await self._transport.request("GET", self._path, agent=True),
         )
 
     async def wait(self, timeout: float = 180) -> TurnResult:
         return TurnResult.from_dict(
-            await _await(self._transport, self._path, self.id, timeout, _TURN_TERMINAL)
+            await _await(
+                self._transport,
+                self._path,
+                self.id,
+                timeout,
+                _TURN_TERMINAL,
+            ),
         )
 
     async def cancel(self) -> TurnResult:
-        """Request cancellation; only a returned CANCELLED status confirms cancellation."""
+        """Request cancellation; only returned CANCELLED confirms it."""
         return TurnResult.from_dict(
-            await self._transport.request("POST", self._path + "/cancel", agent=True)
+            await self._transport.request(
+                "POST",
+                self._path + "/cancel",
+                agent=True,
+            ),
         )
 
     def subscribe(
-        self, callback=None, after_sequence: int = 0
+        self,
+        callback=None,
+        after_sequence: int = 0,
     ) -> AsyncEventSubscription:
         return AsyncEventSubscription(
-            self._transport, self._path, self.id, after_sequence, callback
+            self._transport,
+            self._path,
+            self.id,
+            after_sequence,
+            callback,
         )

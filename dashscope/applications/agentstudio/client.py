@@ -243,6 +243,8 @@ class Client:
                 base_url=self.transport.base_url,
                 api_key=self.transport.api_key,
                 timeout=_sandbox_timeout(self.transport.timeout),
+                # Share the parent HTTP pool without transferring ownership.
+                # pylint: disable-next=protected-access
                 http_client=self.transport._client,
             )
         return self._sandbox
@@ -346,6 +348,8 @@ class AsyncClient:
                 base_url=self.transport.base_url,
                 api_key=self.transport.api_key,
                 timeout=_sandbox_timeout(self.transport.timeout),
+                # Share the parent HTTP pool without transferring ownership.
+                # pylint: disable-next=protected-access
                 http_client=self.transport._client,
             )
         return self._sandbox

@@ -4,12 +4,12 @@
 
 from __future__ import annotations
 
-import json
+import json as json_module
 import threading
 import uuid
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Optional
 from urllib.parse import urlsplit
 
 import httpx
@@ -59,11 +59,12 @@ def _decode(response: httpx.Response, content: bytes) -> Any:
     if response.status_code == 204 or not content:
         return None
     try:
-        return json.loads(content)
+        return json_module.loads(content)
     except (ValueError, UnicodeError):
         if response.is_success:
             raise SandboxAPIError(
-                "Invalid JSON response", code="INVALID_RESPONSE"
+                "Invalid JSON response",
+                code="INVALID_RESPONSE",
             ) from None
         return None
 
@@ -108,7 +109,10 @@ class _Base:
         configured.update(headers or {})
         configured["Authorization"] = "Bearer " + self.api_key
         configured.setdefault("Accept", "application/json")
-        configured.setdefault("x-dashscope-client-request-id", str(uuid.uuid4()))
+        configured.setdefault(
+            "x-dashscope-client-request-id",
+            str(uuid.uuid4()),
+        )
         request = self._client.build_request(
             method,
             self.base_url + path,
@@ -155,7 +159,7 @@ class _Base:
             message = str(
                 error.get("message")
                 or error.get("errorMsg")
-                or f"Platform HTTP {response.status_code}"
+                or f"Platform HTTP {response.status_code}",
             )
             message = message.replace(self.api_key, "<redacted>")[:8192]
             raise SandboxAPIError(
@@ -221,7 +225,8 @@ class Transport(_Base):
         super().__init__(base_url, api_key, timeout, poll_interval)
         self._owns_client = http_client is None
         self._client = http_client or httpx.Client(
-            timeout=self.timeout, follow_redirects=False
+            timeout=self.timeout,
+            follow_redirects=False,
         )
 
     def _read(self, response):
@@ -229,7 +234,10 @@ class Transport(_Base):
         for chunk in response.iter_bytes():
             content.extend(chunk)
             if len(content) > _MAX_JSON:
-                raise SandboxAPIError("Response is too large", code="INVALID_RESPONSE")
+                raise SandboxAPIError(
+                    "Response is too large",
+                    code="INVALID_RESPONSE",
+                )
         return _decode(response, bytes(content))
 
     def request(
@@ -257,7 +265,10 @@ class Transport(_Base):
         )
         try:
             response = self._client.send(
-                request, stream=True, follow_redirects=False, auth=None
+                request,
+                stream=True,
+                follow_redirects=False,
+                auth=None,
             )
             try:
                 return self._checked(response, self._read(response), agent)
@@ -278,11 +289,19 @@ class Transport(_Base):
         json=None,
     ):
         request = self._request(
-            method, path, headers=headers, timeout=timeout, params=params, json=json
+            method,
+            path,
+            headers=headers,
+            timeout=timeout,
+            params=params,
+            json=json,
         )
         try:
             response = self._client.send(
-                request, stream=True, follow_redirects=False, auth=None
+                request,
+                stream=True,
+                follow_redirects=False,
+                auth=None,
             )
             try:
                 if not response.is_success:
@@ -296,11 +315,17 @@ class Transport(_Base):
     def put_signed(self, url, source, *, headers=None, timeout=None):
         with Path(source).open("rb") as content:
             request = self._signed_request(
-                url, content, headers, timeout or self.timeout
+                url,
+                content,
+                headers,
+                timeout or self.timeout,
             )
             try:
                 response = self._client.send(
-                    request, stream=True, auth=None, follow_redirects=False
+                    request,
+                    stream=True,
+                    auth=None,
+                    follow_redirects=False,
                 )
                 try:
                     if not response.is_success:
@@ -350,7 +375,8 @@ class AsyncTransport(_Base):
         super().__init__(base_url, api_key, timeout, poll_interval)
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(
-            timeout=self.timeout, follow_redirects=False
+            timeout=self.timeout,
+            follow_redirects=False,
         )
 
     async def _read(self, response):
@@ -358,7 +384,10 @@ class AsyncTransport(_Base):
         async for chunk in response.aiter_bytes():
             content.extend(chunk)
             if len(content) > _MAX_JSON:
-                raise SandboxAPIError("Response is too large", code="INVALID_RESPONSE")
+                raise SandboxAPIError(
+                    "Response is too large",
+                    code="INVALID_RESPONSE",
+                )
         return _decode(response, bytes(content))
 
     async def request(
@@ -386,10 +415,17 @@ class AsyncTransport(_Base):
         )
         try:
             response = await self._client.send(
-                request, stream=True, follow_redirects=False, auth=None
+                request,
+                stream=True,
+                follow_redirects=False,
+                auth=None,
             )
             try:
-                return self._checked(response, await self._read(response), agent)
+                return self._checked(
+                    response,
+                    await self._read(response),
+                    agent,
+                )
             finally:
                 await response.aclose()
         except httpx.TransportError as error:
@@ -407,11 +443,19 @@ class AsyncTransport(_Base):
         json=None,
     ):
         request = self._request(
-            method, path, headers=headers, timeout=timeout, params=params, json=json
+            method,
+            path,
+            headers=headers,
+            timeout=timeout,
+            params=params,
+            json=json,
         )
         try:
             response = await self._client.send(
-                request, stream=True, follow_redirects=False, auth=None
+                request,
+                stream=True,
+                follow_redirects=False,
+                auth=None,
             )
             try:
                 if not response.is_success:
@@ -433,11 +477,17 @@ class AsyncTransport(_Base):
                     yield chunk
 
             request = self._signed_request(
-                url, chunks(), headers, timeout or self.timeout
+                url,
+                chunks(),
+                headers,
+                timeout or self.timeout,
             )
             try:
                 response = await self._client.send(
-                    request, stream=True, auth=None, follow_redirects=False
+                    request,
+                    stream=True,
+                    auth=None,
+                    follow_redirects=False,
                 )
                 try:
                     if not response.is_success:

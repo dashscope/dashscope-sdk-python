@@ -34,7 +34,10 @@ def _query(template_id, sandbox_id, state, limit) -> dict:
 
 def _list(data) -> List[SandboxInfo]:
     if not isinstance(data, list):
-        raise SandboxAPIError("Sandbox list must be an array", code="INVALID_RESPONSE")
+        raise SandboxAPIError(
+            "Sandbox list must be an array",
+            code="INVALID_RESPONSE",
+        )
     return [SandboxInfo.from_dict(item) for item in data]
 
 
@@ -47,8 +50,10 @@ class SandboxesClient:
             self,
             SandboxInfo.from_dict(
                 self._http.request(
-                    "POST", SANDBOX + "/sandboxes", json=request.to_dict()
-                )
+                    "POST",
+                    SANDBOX + "/sandboxes",
+                    json=request.to_dict(),
+                ),
             ),
         )
 
@@ -64,14 +69,18 @@ class SandboxesClient:
                 "GET",
                 SANDBOX + "/v2/sandboxes",
                 params=_query(template_id, sandbox_id, state, limit),
-            )
+            ),
         )
 
     def get(self, sandbox_id: str) -> SandboxInfo:
-        return SandboxInfo.from_dict(self._http.request("GET", _path(sandbox_id)))
+        return SandboxInfo.from_dict(
+            self._http.request("GET", _path(sandbox_id)),
+        )
 
     def connect(
-        self, sandbox_id: str, options: Optional[ConnectionOptions] = None
+        self,
+        sandbox_id: str,
+        options: Optional[ConnectionOptions] = None,
     ) -> "SandboxHandle":
         return SandboxHandle(
             self,
@@ -80,7 +89,7 @@ class SandboxesClient:
                     "POST",
                     _path(sandbox_id) + "/connect",
                     json=options.to_dict() if options is not None else {},
-                )
+                ),
             ),
         )
 
@@ -88,7 +97,9 @@ class SandboxesClient:
         self._http.request("POST", _path(sandbox_id) + "/pause", json={})
 
     def resume(
-        self, sandbox_id: str, options: Optional[ConnectionOptions] = None
+        self,
+        sandbox_id: str,
+        options: Optional[ConnectionOptions] = None,
     ) -> "SandboxHandle":
         return SandboxHandle(
             self,
@@ -97,7 +108,7 @@ class SandboxesClient:
                     "POST",
                     _path(sandbox_id) + "/resume",
                     json=options.to_dict() if options is not None else {},
-                )
+                ),
             ),
         )
 
@@ -140,14 +151,20 @@ class SandboxHandle:
         self._connection = info.connection
         return info
 
-    def connect(self, options: Optional[ConnectionOptions] = None) -> "SandboxHandle":
+    def connect(
+        self,
+        options: Optional[ConnectionOptions] = None,
+    ) -> "SandboxHandle":
         self._connection = self._client.connect(self.id, options).connection
         return self
 
     def pause(self) -> None:
         self._client.pause(self.id)
 
-    def resume(self, options: Optional[ConnectionOptions] = None) -> "SandboxHandle":
+    def resume(
+        self,
+        options: Optional[ConnectionOptions] = None,
+    ) -> "SandboxHandle":
         self._connection = self._client.resume(self.id, options).connection
         return self
 
@@ -155,20 +172,25 @@ class SandboxHandle:
         self._client.release(self.id)
 
     def __repr__(self) -> str:
-        return "SandboxHandle(id={!r})".format(self.id)
+        return f"SandboxHandle(id={self.id!r})"
 
 
 class AsyncSandboxesClient:
     def __init__(self, transport: AsyncTransport):
         self._http = transport
 
-    async def create(self, request: SandboxCreateRequest) -> "AsyncSandboxHandle":
+    async def create(
+        self,
+        request: SandboxCreateRequest,
+    ) -> "AsyncSandboxHandle":
         return AsyncSandboxHandle(
             self,
             SandboxInfo.from_dict(
                 await self._http.request(
-                    "POST", SANDBOX + "/sandboxes", json=request.to_dict()
-                )
+                    "POST",
+                    SANDBOX + "/sandboxes",
+                    json=request.to_dict(),
+                ),
             ),
         )
 
@@ -184,14 +206,18 @@ class AsyncSandboxesClient:
                 "GET",
                 SANDBOX + "/v2/sandboxes",
                 params=_query(template_id, sandbox_id, state, limit),
-            )
+            ),
         )
 
     async def get(self, sandbox_id: str) -> SandboxInfo:
-        return SandboxInfo.from_dict(await self._http.request("GET", _path(sandbox_id)))
+        return SandboxInfo.from_dict(
+            await self._http.request("GET", _path(sandbox_id)),
+        )
 
     async def connect(
-        self, sandbox_id: str, options: Optional[ConnectionOptions] = None
+        self,
+        sandbox_id: str,
+        options: Optional[ConnectionOptions] = None,
     ) -> "AsyncSandboxHandle":
         return AsyncSandboxHandle(
             self,
@@ -200,7 +226,7 @@ class AsyncSandboxesClient:
                     "POST",
                     _path(sandbox_id) + "/connect",
                     json=options.to_dict() if options is not None else {},
-                )
+                ),
             ),
         )
 
@@ -208,7 +234,9 @@ class AsyncSandboxesClient:
         await self._http.request("POST", _path(sandbox_id) + "/pause", json={})
 
     async def resume(
-        self, sandbox_id: str, options: Optional[ConnectionOptions] = None
+        self,
+        sandbox_id: str,
+        options: Optional[ConnectionOptions] = None,
     ) -> "AsyncSandboxHandle":
         return AsyncSandboxHandle(
             self,
@@ -217,7 +245,7 @@ class AsyncSandboxesClient:
                     "POST",
                     _path(sandbox_id) + "/resume",
                     json=options.to_dict() if options is not None else {},
-                )
+                ),
             ),
         )
 
@@ -259,22 +287,28 @@ class AsyncSandboxHandle:
         return info
 
     async def connect(
-        self, options: Optional[ConnectionOptions] = None
+        self,
+        options: Optional[ConnectionOptions] = None,
     ) -> "AsyncSandboxHandle":
-        self._connection = (await self._client.connect(self.id, options)).connection
+        self._connection = (
+            await self._client.connect(self.id, options)
+        ).connection
         return self
 
     async def pause(self) -> None:
         await self._client.pause(self.id)
 
     async def resume(
-        self, options: Optional[ConnectionOptions] = None
+        self,
+        options: Optional[ConnectionOptions] = None,
     ) -> "AsyncSandboxHandle":
-        self._connection = (await self._client.resume(self.id, options)).connection
+        self._connection = (
+            await self._client.resume(self.id, options)
+        ).connection
         return self
 
     async def release(self) -> None:
         await self._client.release(self.id)
 
     def __repr__(self) -> str:
-        return "AsyncSandboxHandle(id={!r})".format(self.id)
+        return f"AsyncSandboxHandle(id={self.id!r})"

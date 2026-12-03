@@ -290,3 +290,147 @@ for a runnable lifecycle example and an Agent fixed-version binding example.
 ::: dashscope.applications.agentstudio.StreamError
 
 ::: dashscope.applications.agentstudio.StreamClosedError
+
+## Sandbox
+
+Use `client.sandbox` on an AgentStudio client, or create `SandboxClient` /
+`AsyncSandboxClient` directly, to manage templates, instances, files, managed
+Harness Agents and native Web UI previews.
+
+### Clients
+
+::: dashscope.applications.agentstudio.sandbox.client.SandboxClient
+
+::: dashscope.applications.agentstudio.sandbox.client.AsyncSandboxClient
+
+
+### Exceptions
+
+::: dashscope.applications.agentstudio.sandbox.exceptions.SandboxAPIError
+
+::: dashscope.applications.agentstudio.sandbox.exceptions.SandboxWaitTimeoutError
+
+
+### Models and requests
+
+::: dashscope.applications.agentstudio.sandbox.models.OfficialImage
+
+::: dashscope.applications.agentstudio.sandbox.models.ModelConfig
+
+::: dashscope.applications.agentstudio.sandbox.models.LaunchRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.Compute
+
+::: dashscope.applications.agentstudio.sandbox.models.FileMount
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateCreateRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateUpdateRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.SandboxCreateRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.ConnectionOptions
+
+::: dashscope.applications.agentstudio.sandbox.models.SandboxConnection
+
+::: dashscope.applications.agentstudio.sandbox.models.SandboxInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateMount
+
+::: dashscope.applications.agentstudio.sandbox.models.BuildStatus
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentInstanceInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentOperationInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentPage
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentSessionInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentTurnInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentTemplateConfig
+
+::: dashscope.applications.agentstudio.sandbox.models.TurnResult
+
+::: dashscope.applications.agentstudio.sandbox.models.UploadedFile
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateFile
+
+::: dashscope.applications.agentstudio.sandbox.models.UploadTicket
+
+::: dashscope.applications.agentstudio.sandbox.models.UploadRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.Record
+
+::: dashscope.applications.agentstudio.sandbox.models.Input
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentImage
+
+
+### Harness Agents
+
+::: dashscope.applications.agentstudio.sandbox.agents.AgentsClient
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncAgentsClient
+
+::: dashscope.applications.agentstudio.sandbox.agents.AgentHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncAgentHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.SessionHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncSessionHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.TurnHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncTurnHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.OperationHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncOperationHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.LaunchOperation
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncLaunchOperation
+
+
+### Event subscriptions
+
+::: dashscope.applications.agentstudio.sandbox.streaming.EventSubscription
+
+::: dashscope.applications.agentstudio.sandbox.streaming.AsyncEventSubscription
+
+
+### Sandbox instances
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.SandboxesClient
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.AsyncSandboxesClient
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.SandboxHandle
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.AsyncSandboxHandle
+
+
+### Templates
+
+::: dashscope.applications.agentstudio.sandbox.templates.TemplatesClient
+
+::: dashscope.applications.agentstudio.sandbox.templates.AsyncTemplatesClient
+
+
+### Template files
+
+::: dashscope.applications.agentstudio.sandbox.template_files.TemplateFilesClient
+
+::: dashscope.applications.agentstudio.sandbox.template_files.AsyncTemplateFilesClient
+
+
+### Native Web UI
+
+::: dashscope.applications.agentstudio.sandbox.web_ui.SandboxWebUi
+
+::: dashscope.applications.agentstudio.sandbox.web_ui.WebUiOptions

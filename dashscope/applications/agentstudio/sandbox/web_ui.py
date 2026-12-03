@@ -40,6 +40,8 @@ class WebUiOptions:
     auto_pair_openclaw: bool = True
 
 
+# Keep public option validation in protocol order.
+# pylint: disable-next=too-many-branches
 def _validate(image, options):
     from .models import OfficialImage
 
@@ -67,7 +69,9 @@ def _validate(image, options):
     validated = replace(options, **values)
     if type(validated.auto_pair_openclaw) is not bool:
         raise ValueError("auto_pair_openclaw must be a boolean")
-    if validated.image_url and (validated.sandbox_id or validated.ready_template_id):
+    if validated.image_url and (
+        validated.sandbox_id or validated.ready_template_id
+    ):
         raise ValueError("image_url can only be used when creating a template")
     if validated.sandbox_id:
         resource_id(validated.sandbox_id)
@@ -80,27 +84,32 @@ def _validate(image, options):
         validated.openclaw_model_api,
     )
     if validated.sandbox_id and any(model_settings):
-        raise ValueError("model settings can only be used when creating a Sandbox")
+        raise ValueError(
+            "model settings can only be used when creating a Sandbox",
+        )
     if validated.openclaw_model_api and (
         image != OfficialImage.OPENCLAW
         or validated.openclaw_model_api
         not in ("openai-completions", "anthropic-messages")
     ):
         raise ValueError(
-            "openclaw_model_api requires OpenClaw and a supported model API"
+            "openclaw_model_api requires OpenClaw and a supported model API",
         )
     if validated.model_id and not re.fullmatch(
-        r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", validated.model_id
+        r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}",
+        validated.model_id,
     ):
         raise ValueError(
-            "model_id must be a model identifier of at most 128 characters"
+            "model_id must be a model identifier of at most 128 characters",
         )
     if not validated.model_base_url and any(model_settings[1:]):
         raise ValueError("model_base_url is required when configuring a model")
     if validated.model_base_url:
         try:
             url = urlsplit(validated.model_base_url)
+            # Validate the model URL before using any connection fields.
             if (
+                # pylint: disable-next=too-many-boolean-expressions
                 url.scheme not in ("http", "https")
                 or not url.hostname
                 or url.username is not None
@@ -110,10 +119,15 @@ def _validate(image, options):
                 or any(ord(char) < 33 for char in validated.model_base_url)
             ):
                 raise ValueError()
-            url.port
+            _ = url.port
         except ValueError:
-            raise ValueError("model_base_url must be an HTTP(S) base URL") from None
-        validated = replace(validated, model_id=validated.model_id or "qwen3.7-plus")
+            raise ValueError(
+                "model_base_url must be an HTTP(S) base URL",
+            ) from None
+        validated = replace(
+            validated,
+            model_id=validated.model_id or "qwen3.7-plus",
+        )
     return validated
 
 
@@ -163,13 +177,16 @@ class _Resources:
 
     def start_proxy(self, route, auto_pair):
         descriptor, self.script = tempfile.mkstemp(
-            prefix="sandbox-web-preview-", suffix=".mjs"
+            prefix="sandbox-web-preview-",
+            suffix=".mjs",
         )
         with os.fdopen(descriptor, "wb") as target:
             with (Path(__file__).parent / "web-preview" / "preview.mjs").open(
-                "rb"
+                "rb",
             ) as source:
                 shutil.copyfileobj(source, target)
+        # The preview retains this process until Resources.close().
+        # pylint: disable-next=consider-using-with
         self.proxy = subprocess.Popen(
             ["node", "--use-system-ca", self.script],
             stdin=subprocess.PIPE,
@@ -185,7 +202,7 @@ class _Resources:
         }
         # 连接凭据只通过 stdin 传递，临时文件只保存代理源码。
         self.proxy.stdin.write(
-            json.dumps(settings, separators=(",", ":")).encode() + b"\n"
+            json.dumps(settings, separators=(",", ":")).encode() + b"\n",
         )
         self.proxy.stdin.flush()
         if not auto_pair:
@@ -199,7 +216,9 @@ class _Resources:
                 result.put(None)
 
         threading.Thread(
-            target=read_ready, name="sandbox-preview-ready", daemon=True
+            target=read_ready,
+            name="sandbox-preview-ready",
+            daemon=True,
         ).start()
         try:
             address = result.get(timeout=20)
@@ -208,7 +227,8 @@ class _Resources:
         if (
             not address
             or not re.fullmatch(
-                r"http://127\.0\.0\.1:[0-9]+/__preview/[A-Za-z0-9_-]+", address
+                r"http://127\.0\.0\.1:[0-9]+/__preview/[A-Za-z0-9_-]+",
+                address,
             )
             or not 0 < urlsplit(address).port < 65536
         ):
@@ -232,6 +252,8 @@ class _Resources:
                 return
             result = b"denied\n"
             try:
+                # Internal SDK coordination preserves transport/resource ownership.
+                # pylint: disable-next=protected-access
                 _bootstrap._approve_pairing(bootstrap, request_id)
                 result = b"approved\n"
             except (OSError, SandboxAPIError):
@@ -245,6 +267,8 @@ class _Resources:
             proxy.stdout.close()
             proxy.stdin.close()
 
+    # Attempt all owned cleanup stages, retaining the first failure.
+    # pylint: disable-next=too-many-branches
     def close(self):
         with self._lock:
             if self._closed:
@@ -300,8 +324,9 @@ class SandboxWebUi:
         self._resources = resources
 
     def __repr__(self):
-        return "SandboxWebUi(sandbox_id={!r}, template_id={!r}, preview_url=<redacted>)".format(
-            self.sandbox_id, self.template_id
+        return (
+            f"SandboxWebUi(sandbox_id={self.sandbox_id!r}, "
+            f"template_id={self.template_id!r}, preview_url=<redacted>)"
         )
 
     def close(self):
@@ -361,9 +386,14 @@ def open_web_ui(sandboxes, transport, image, options=None):
     from .templates import TemplatesClient
     from .models import SandboxCreateRequest
 
+    # Internal SDK coordination preserves transport/resource ownership.
+    # pylint: disable-next=protected-access
     if transport._closed or transport._closing or transport._client.is_closed:
         raise ValueError("Sandbox client is closed")
-    options = _validate(image, options if options is not None else WebUiOptions())
+    options = _validate(
+        image,
+        options if options is not None else WebUiOptions(),
+    )
     _check_node()
     resources = _Resources(TemplatesClient(transport), transport)
     try:
@@ -373,7 +403,10 @@ def open_web_ui(sandboxes, transport, image, options=None):
         if fresh:
             if template_id is None:
                 template_id = _create_template(
-                    resources, transport, image, options
+                    resources,
+                    transport,
+                    image,
+                    options,
                 )
             resources.sandbox = sandboxes.create(
                 SandboxCreateRequest(
@@ -381,7 +414,7 @@ def open_web_ui(sandboxes, transport, image, options=None):
                     secure=True,
                     timeout=3600,
                     metadata={"purpose": image.value + "-native-web-preview"},
-                )
+                ),
             )
             sandbox_id = resources.sandbox.id
         connected = sandboxes.connect(sandbox_id)
@@ -398,7 +431,8 @@ def open_web_ui(sandboxes, transport, image, options=None):
             options.openclaw_model_api or "",
         )
         address = resources.start_proxy(
-            route, route.openclaw and options.auto_pair_openclaw
+            route,
+            route.openclaw and options.auto_pair_openclaw,
         )
         preview = SandboxWebUi(
             address,
@@ -422,6 +456,8 @@ def open_web_ui(sandboxes, transport, image, options=None):
         raise
 
 
+# Keep the synchronous/asynchronous entry-point call signature.
+# pylint: disable-next=unused-argument
 async def async_open_web_ui(sandboxes, transport, image, options=None):
     """Use a dedicated synchronous HTTP client for blocking native setup.
 
@@ -430,9 +466,14 @@ async def async_open_web_ui(sandboxes, transport, image, options=None):
     """
     from .client import SandboxClient
 
+    # Internal SDK coordination preserves transport/resource ownership.
+    # pylint: disable-next=protected-access
     if transport._closed or transport._closing or transport._client.is_closed:
         raise ValueError("Sandbox client is closed")
-    options = _validate(image, options if options is not None else WebUiOptions())
+    options = _validate(
+        image,
+        options if options is not None else WebUiOptions(),
+    )
     owned = SandboxClient(
         base_url=transport.base_url,
         api_key=transport.api_key,
@@ -442,8 +483,19 @@ async def async_open_web_ui(sandboxes, transport, image, options=None):
 
     def start():
         try:
-            preview = open_web_ui(owned.sandboxes, owned._transport, image, options)
+            preview = open_web_ui(
+                owned.sandboxes,
+                # Internal SDK coordination preserves transport/resource ownership.
+                # pylint: disable-next=protected-access
+                owned._transport,
+                image,
+                options,
+            )
+            # Internal SDK coordination preserves transport/resource ownership.
+            # pylint: disable-next=protected-access
             preview._resources.owned_client = owned
+            # Internal SDK coordination preserves transport/resource ownership.
+            # pylint: disable-next=protected-access
             preview._resources.parent_transport = transport
             transport.register(preview)
             return preview

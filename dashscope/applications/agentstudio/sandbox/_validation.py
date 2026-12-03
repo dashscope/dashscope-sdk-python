@@ -60,10 +60,10 @@ def deadline(wait: Real) -> float:
     return time.monotonic() + positive(wait, "timeout")
 
 
-def remaining(end: float, resource_id: str, status: str) -> float:
+def remaining(end: float, identifier: str, status: str) -> float:
     result = end - time.monotonic()
     if result <= 0:
-        raise SandboxWaitTimeoutError(resource_id, status)
+        raise SandboxWaitTimeoutError(identifier, status)
     return result
 
 
@@ -75,7 +75,9 @@ def filename(value: str) -> str:
         or "\\" in value
         or any(ord(c) < 32 or ord(c) == 127 for c in value)
     ):
-        raise ValueError("filename must be a file name without path components")
+        raise ValueError(
+            "filename must be a file name without path components",
+        )
     return value
 
 
@@ -86,7 +88,9 @@ def http_url(value: str, name: str = "base_url") -> str:
         port = parsed.port
     except ValueError:
         raise ValueError(f"{name} must be a valid HTTP(S) URL") from None
+    # Keep URL credential, host and control-character checks together.
     if (
+        # pylint: disable-next=too-many-boolean-expressions
         parsed.scheme not in ("http", "https")
         or not parsed.hostname
         or parsed.username is not None
@@ -96,11 +100,19 @@ def http_url(value: str, name: str = "base_url") -> str:
         or any(ord(c) < 33 or ord(c) == 127 for c in value)
         or port == 0
     ):
-        raise ValueError(f"{name} must be an HTTP(S) URL without credentials or query")
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
+        raise ValueError(
+            f"{name} must be an HTTP(S) URL without credentials or query",
+        )
+    return urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""),
+    )
 
 
-def bounded_stream(stream: BinaryIO, limit: int, size: int = -1) -> Iterator[bytes]:
+def bounded_stream(
+    stream: BinaryIO,
+    limit: int,
+    size: int = -1,
+) -> Iterator[bytes]:
     """Upload in chunks and close the supplied content on every exit path."""
     count = 0
     try:
@@ -115,7 +127,7 @@ def bounded_stream(stream: BinaryIO, limit: int, size: int = -1) -> Iterator[byt
             if not isinstance(chunk, bytes):
                 raise ValueError("Upload content must be a binary stream")
             count += len(chunk)
-            if count > limit or (size >= 0 and count > size):
+            if count > limit or (0 <= size < count):
                 raise ValueError("File exceeds the instance upload limit")
             yield chunk
         if size >= 0 and count != size:

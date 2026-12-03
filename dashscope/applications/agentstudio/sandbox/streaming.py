@@ -8,7 +8,7 @@ import asyncio
 import inspect
 import json
 import threading
-from typing import Any, AsyncIterator, Callable, Iterator, Optional
+from typing import Any, AsyncIterator, Callable, Iterator, Optional, cast
 
 from .exceptions import SandboxAPIError, SandboxWaitTimeoutError
 from ._validation import positive
@@ -31,13 +31,17 @@ class _EventDecoder:
             or not isinstance(sequence, int)
             or not 0 <= sequence <= _MAX_SEQUENCE
         ):
-            raise ValueError("after_sequence must be a nonnegative 64-bit integer")
+            raise ValueError(
+                "after_sequence must be a nonnegative 64-bit integer",
+            )
         self.turn_id = turn_id
         self.last_sequence = sequence
         self._lines = []
         self._size = 0
         self._event_id: Optional[str] = None
 
+    # The SSE state machine handles each protocol field explicitly.
+    # pylint: disable-next=too-many-branches
     def feed(self, line: str) -> Optional[dict]:
         if line == "":
             if not self._lines:
@@ -50,7 +54,10 @@ class _EventDecoder:
             finally:
                 self._lines = []
                 self._size = 0
-            if not isinstance(event, dict) or event.get("turn_id") != self.turn_id:
+            if (
+                not isinstance(event, dict)
+                or event.get("turn_id") != self.turn_id
+            ):
                 raise _invalid("Event belongs to an unexpected Turn")
             sequence = event.get("sequence")
             if (
@@ -59,8 +66,9 @@ class _EventDecoder:
                 or not 1 <= sequence <= _MAX_SEQUENCE
             ):
                 raise _invalid("Invalid Turn event sequence")
-            if self._event_id is not None and self._event_id != "{}:{}".format(
-                self.turn_id, sequence
+            if (
+                self._event_id is not None
+                and self._event_id != f"{self.turn_id}:{sequence}"
             ):
                 raise _invalid("Inconsistent Turn event identifier")
             self._event_id = None
@@ -96,13 +104,16 @@ def _headers(turn_id: str, sequence: int) -> dict:
     headers = {"Accept": "text/event-stream"}
     # The protocol rejects Last-Event-ID with sequence zero.
     if sequence:
-        headers["Last-Event-ID"] = "{}:{}".format(turn_id, sequence)
+        headers["Last-Event-ID"] = f"{turn_id}:{sequence}"
     return headers
 
 
 def _check_response(response) -> None:
     media_type = (
-        response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        response.headers.get("Content-Type", "")
+        .split(";", 1)[0]
+        .strip()
+        .lower()
     )
     if media_type != "text/event-stream":
         raise _invalid("Expected text/event-stream response")
@@ -133,14 +144,16 @@ class EventSubscription:
         self._context = None
         self._response = None
         self._closed = False
-        self._iterator = None
+        self._iterator: Optional[Iterator[dict]] = None
         self._error: Optional[BaseException] = None
         self._completion = threading.Event()
         self._thread: Optional[threading.Thread] = None
         transport.register(self)
         if callback is not None:
             self._thread = threading.Thread(
-                target=self._consume, name="dashscope-sandbox-sse", daemon=True
+                target=self._consume,
+                name="dashscope-sandbox-sse",
+                daemon=True,
             )
             self._thread.start()
 
@@ -206,7 +219,7 @@ class EventSubscription:
     def _consume(self) -> None:
         try:
             for event in self._events():
-                self._callback(event)
+                cast(Callable[[dict], Any], self._callback)(event)
         except BaseException as error:
             self._error = error
         finally:
@@ -216,7 +229,7 @@ class EventSubscription:
     def wait(self, timeout: Optional[float] = None) -> None:
         if self._callback is None:
             raise ValueError(
-                "wait requires a callback subscription; iterate events otherwise"
+                "wait requires a callback subscription; iterate events otherwise",
             )
         if timeout is not None:
             timeout = positive(timeout, "timeout")
@@ -271,12 +284,14 @@ class AsyncEventSubscription:
         self._context = None
         self._response = None
         self._closed = False
-        self._iterator = None
+        self._iterator: Optional[AsyncIterator[dict]] = None
         self._task: Optional[asyncio.Task] = None
         transport.register(self)
         if callback is not None:
             try:
-                self._task = asyncio.get_running_loop().create_task(self._consume())
+                self._task = asyncio.get_running_loop().create_task(
+                    self._consume(),
+                )
             except BaseException:
                 transport.unregister(self)
                 raise
@@ -340,7 +355,7 @@ class AsyncEventSubscription:
         events = self._events()
         try:
             async for event in events:
-                result = self._callback(event)
+                result = cast(Callable[[dict], Any], self._callback)(event)
                 if inspect.isawaitable(result):
                     await result
         finally:
@@ -350,14 +365,17 @@ class AsyncEventSubscription:
     async def wait(self, timeout: Optional[float] = None) -> None:
         if self._task is None:
             raise ValueError(
-                "wait requires a callback subscription; iterate events otherwise"
+                "wait requires a callback subscription; iterate events otherwise",
             )
         if timeout is not None:
             timeout = positive(timeout, "timeout")
         try:
             await asyncio.wait_for(asyncio.shield(self._task), timeout)
         except asyncio.TimeoutError:
-            raise SandboxWaitTimeoutError(self._decoder.turn_id, "SUBSCRIBED") from None
+            raise SandboxWaitTimeoutError(
+                self._decoder.turn_id,
+                "SUBSCRIBED",
+            ) from None
         except asyncio.CancelledError:
             await self.aclose()
             raise

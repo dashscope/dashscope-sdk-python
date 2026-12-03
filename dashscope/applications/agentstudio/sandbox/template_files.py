@@ -53,19 +53,33 @@ class TemplateFilesClient:
                     FILES,
                     files=[
                         ("source", (None, _SOURCE)),
-                        ("file", (source.name, input_file, "application/octet-stream")),
+                        (
+                            "file",
+                            (
+                                source.name,
+                                input_file,
+                                "application/octet-stream",
+                            ),
+                        ),
                     ],
                 )
         except OSError as error:
             raise SandboxAPIError(
-                "Cannot read the upload file", code="FILE_IO_ERROR"
+                "Cannot read the upload file",
+                code="FILE_IO_ERROR",
             ) from error
         return TemplateFile.from_dict(data)
 
     def get(self, file_id: str) -> TemplateFile:
-        return TemplateFile.from_dict(self._http.request("GET", _path(file_id)))
+        return TemplateFile.from_dict(
+            self._http.request("GET", _path(file_id)),
+        )
 
-    def wait_available(self, file_id: str, timeout: float = 600) -> TemplateFile:
+    def wait_available(
+        self,
+        file_id: str,
+        timeout: float = 600,
+    ) -> TemplateFile:
         path = _path(file_id)
         end = deadline(timeout)
         last_status = None
@@ -74,37 +88,51 @@ class TemplateFilesClient:
             try:
                 file = TemplateFile.from_dict(
                     self._http.request(
-                        "GET", path, timeout=min(self._http.timeout, budget)
-                    )
+                        "GET",
+                        path,
+                        timeout=min(self._http.timeout, budget),
+                    ),
                 )
             except SandboxAPIError as error:
-                if error.code == "REQUEST_TIMEOUT" and budget <= self._http.timeout:
-                    raise SandboxWaitTimeoutError(file_id, last_status) from error
+                if (
+                    error.code == "REQUEST_TIMEOUT"
+                    and budget <= self._http.timeout
+                ):
+                    raise SandboxWaitTimeoutError(
+                        file_id,
+                        last_status,
+                    ) from error
                 raise
             last_status = file.status
             remaining(end, file_id, last_status)
             if _check_file(file):
                 return file
             time.sleep(
-                min(self._http.poll_interval, remaining(end, file_id, last_status))
+                min(
+                    self._http.poll_interval,
+                    remaining(end, file_id, last_status),
+                ),
             )
 
     def prepare_upload(self, request: UploadRequest) -> UploadTicket:
         fields = request.to_dict()
         fields["source"] = _SOURCE
-        return UploadTicket.from_dict(self._http.request("POST", FILES, json=fields))
+        return UploadTicket.from_dict(
+            self._http.request("POST", FILES, json=fields),
+        )
 
     def upload_content(self, ticket: UploadTicket, path: PathLike) -> None:
         try:
             self._http.put_signed(ticket.upload_url, _upload_path(path))
         except OSError as error:
             raise SandboxAPIError(
-                "Cannot read the upload file", code="FILE_IO_ERROR"
+                "Cannot read the upload file",
+                code="FILE_IO_ERROR",
             ) from error
 
     def complete(self, file_id: str) -> TemplateFile:
         return TemplateFile.from_dict(
-            self._http.request("POST", _path(file_id) + "/complete")
+            self._http.request("POST", _path(file_id) + "/complete"),
         )
 
     def download(self, file_id: str, target: PathLike) -> Path:
@@ -120,7 +148,9 @@ class TemplateFilesClient:
             temporary = Path(temporary_name)
             with os.fdopen(descriptor, "wb") as output:
                 with self._http.stream(
-                    "GET", path, headers={"Accept": "application/octet-stream"}
+                    "GET",
+                    path,
+                    headers={"Accept": "application/octet-stream"},
                 ) as response:
                     for chunk in response.iter_bytes(chunk_size=64 * 1024):
                         output.write(chunk)
@@ -129,7 +159,8 @@ class TemplateFilesClient:
             return target
         except OSError as error:
             raise SandboxAPIError(
-                "Cannot save the downloaded file", code="FILE_IO_ERROR"
+                "Cannot save the downloaded file",
+                code="FILE_IO_ERROR",
             ) from error
         finally:
             if temporary is not None:
@@ -152,19 +183,33 @@ class AsyncTemplateFilesClient:
                     FILES,
                     files=[
                         ("source", (None, _SOURCE)),
-                        ("file", (source.name, input_file, "application/octet-stream")),
+                        (
+                            "file",
+                            (
+                                source.name,
+                                input_file,
+                                "application/octet-stream",
+                            ),
+                        ),
                     ],
                 )
         except OSError as error:
             raise SandboxAPIError(
-                "Cannot read the upload file", code="FILE_IO_ERROR"
+                "Cannot read the upload file",
+                code="FILE_IO_ERROR",
             ) from error
         return TemplateFile.from_dict(data)
 
     async def get(self, file_id: str) -> TemplateFile:
-        return TemplateFile.from_dict(await self._http.request("GET", _path(file_id)))
+        return TemplateFile.from_dict(
+            await self._http.request("GET", _path(file_id)),
+        )
 
-    async def wait_available(self, file_id: str, timeout: float = 600) -> TemplateFile:
+    async def wait_available(
+        self,
+        file_id: str,
+        timeout: float = 600,
+    ) -> TemplateFile:
         path = _path(file_id)
         end = deadline(timeout)
         last_status = None
@@ -173,39 +218,55 @@ class AsyncTemplateFilesClient:
             try:
                 file = TemplateFile.from_dict(
                     await self._http.request(
-                        "GET", path, timeout=min(self._http.timeout, budget)
-                    )
+                        "GET",
+                        path,
+                        timeout=min(self._http.timeout, budget),
+                    ),
                 )
             except SandboxAPIError as error:
-                if error.code == "REQUEST_TIMEOUT" and budget <= self._http.timeout:
-                    raise SandboxWaitTimeoutError(file_id, last_status) from error
+                if (
+                    error.code == "REQUEST_TIMEOUT"
+                    and budget <= self._http.timeout
+                ):
+                    raise SandboxWaitTimeoutError(
+                        file_id,
+                        last_status,
+                    ) from error
                 raise
             last_status = file.status
             remaining(end, file_id, last_status)
             if _check_file(file):
                 return file
             await asyncio.sleep(
-                min(self._http.poll_interval, remaining(end, file_id, last_status))
+                min(
+                    self._http.poll_interval,
+                    remaining(end, file_id, last_status),
+                ),
             )
 
     async def prepare_upload(self, request: UploadRequest) -> UploadTicket:
         fields = request.to_dict()
         fields["source"] = _SOURCE
         return UploadTicket.from_dict(
-            await self._http.request("POST", FILES, json=fields)
+            await self._http.request("POST", FILES, json=fields),
         )
 
-    async def upload_content(self, ticket: UploadTicket, path: PathLike) -> None:
+    async def upload_content(
+        self,
+        ticket: UploadTicket,
+        path: PathLike,
+    ) -> None:
         try:
             await self._http.put_signed(ticket.upload_url, _upload_path(path))
         except OSError as error:
             raise SandboxAPIError(
-                "Cannot read the upload file", code="FILE_IO_ERROR"
+                "Cannot read the upload file",
+                code="FILE_IO_ERROR",
             ) from error
 
     async def complete(self, file_id: str) -> TemplateFile:
         return TemplateFile.from_dict(
-            await self._http.request("POST", _path(file_id) + "/complete")
+            await self._http.request("POST", _path(file_id) + "/complete"),
         )
 
     async def download(self, file_id: str, target: PathLike) -> Path:
@@ -221,15 +282,20 @@ class AsyncTemplateFilesClient:
             temporary = Path(temporary_name)
             with os.fdopen(descriptor, "wb") as output:
                 async with self._http.stream(
-                    "GET", path, headers={"Accept": "application/octet-stream"}
+                    "GET",
+                    path,
+                    headers={"Accept": "application/octet-stream"},
                 ) as response:
-                    async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                    async for chunk in response.aiter_bytes(
+                        chunk_size=64 * 1024,
+                    ):
                         await asyncio.to_thread(output.write, chunk)
             os.replace(temporary, target)
             return target
         except OSError as error:
             raise SandboxAPIError(
-                "Cannot save the downloaded file", code="FILE_IO_ERROR"
+                "Cannot save the downloaded file",
+                code="FILE_IO_ERROR",
             ) from error
         finally:
             if temporary is not None:
