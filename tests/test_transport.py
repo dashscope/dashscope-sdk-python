@@ -822,7 +822,9 @@ def test_sync_retry_uses_backoff_for_nan_header(no_sleep, method, header):
 @pytest.mark.parametrize("method", ["request", "open_stream"])
 @pytest.mark.parametrize("header", ["retry-after", "retry-after-ms"])
 async def test_async_retry_uses_backoff_for_nan_header(
-    no_sleep, method, header
+    no_sleep,
+    method,
+    header,
 ):
     rec = _Recorder()
     async with httpx.AsyncClient(
