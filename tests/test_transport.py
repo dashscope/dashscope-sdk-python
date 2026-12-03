@@ -758,6 +758,88 @@ def test_retry_after_parsing():
     assert retry_after_seconds({}) is None
 
 
+@pytest.mark.parametrize(
+    "headers, expected",
+    [
+        ({"retry-after": "0"}, 0.0),
+        ({"retry-after": "-2"}, 0.0),
+        ({"retry-after": "1.5"}, 1.5),
+        ({"retry-after-ms": "0"}, 0.0),
+        ({"retry-after-ms": "-10"}, 0.0),
+        ({"retry-after-ms": "250", "retry-after": "2"}, 0.25),
+    ],
+)
+def test_finite_retry_after_values(headers, expected):
+    assert retry_after_seconds(headers) == expected
+
+
+def test_invalid_retry_after_ms_falls_back_to_http_date(monkeypatch):
+    monkeypatch.setattr("dashscope.transport._retry.time.time", lambda: 0.0)
+    assert (
+        retry_after_seconds(
+            {
+                "retry-after-ms": "NaN",
+                "retry-after": "Thu, 01 Jan 1970 00:00:03 GMT",
+            },
+        )
+        == 3.0
+    )
+
+
+@pytest.mark.parametrize("header", ["retry-after", "retry-after-ms"])
+@pytest.mark.parametrize("value", ["NaN", "inf", "-inf", "1e999"])
+def test_retry_after_ignores_nonfinite_numbers(header, value):
+    assert retry_after_seconds({header: value}) is None
+
+
+@pytest.mark.parametrize("value", ["NaN", "inf", "-inf", "1e999"])
+def test_invalid_retry_after_ms_falls_back_to_seconds(value):
+    assert (
+        retry_after_seconds(
+            {"retry-after-ms": value, "retry-after": "2"},
+        )
+        == 2.0
+    )
+
+
+@pytest.mark.parametrize("method", ["request", "open_stream"])
+@pytest.mark.parametrize("header", ["retry-after", "retry-after-ms"])
+def test_sync_retry_uses_backoff_for_nan_header(no_sleep, method, header):
+    rec = _Recorder()
+    transport = _make_sync(rec, [(429, {header: "NaN"})])
+    try:
+        response = getattr(transport, method)("GET", "/models")
+        assert response.status_code == 200
+        response.close()
+        assert rec.calls == 2
+        assert len(no_sleep) == 1
+        assert 0.5 <= no_sleep[0] <= 0.625
+    finally:
+        transport.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["request", "open_stream"])
+@pytest.mark.parametrize("header", ["retry-after", "retry-after-ms"])
+async def test_async_retry_uses_backoff_for_nan_header(
+    no_sleep,
+    method,
+    header,
+):
+    rec = _Recorder()
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(rec.handler([(429, {header: "NaN"})])),
+        base_url=BASE_URL,
+    ) as http_client:
+        transport = AsyncTransport(base_url=BASE_URL, http_client=http_client)
+        response = await getattr(transport, method)("GET", "/models")
+        assert response.status_code == 200
+        await response.aclose()
+        assert rec.calls == 2
+        assert len(no_sleep) == 1
+        assert 0.5 <= no_sleep[0] <= 0.625
+
+
 def test_backoff_delay_bounds():
     d0 = backoff_delay(0, None)
     assert 0.5 <= d0 <= 0.5 * 1.25
