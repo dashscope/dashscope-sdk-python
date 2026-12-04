@@ -168,8 +168,8 @@ class WsSessionBase:
                         # replies; send_frame() acquires this same lock again.
                         self._ws.lock = threading.RLock()
                         # A connector may hand back a reused socket object;
-                        # a fresh session must not inherit its interrupt mark.
-                        self._ws.dashscope_interrupted = False
+                        # a fresh session must not inherit its close mark.
+                        self._ws.dashscope_closing = False
                 except BaseException as exc:
                     self._on_connect_error(exc)
                     closing_ws = self._detach_socket()
@@ -247,14 +247,14 @@ class WsSessionBase:
         try:
             if isinstance(ws, WebSocket) and ws.sock is not None:
                 sock = ws.sock
+                # Both a successful Close handshake and a forced shutdown can
+                # wake a blocked Winsock reader with an OSError. Mark this
+                # detached socket before starting either shutdown path.
+                ws.dashscope_closing = True
 
                 def interrupt() -> None:
                     # close() sets connected=False before sending, so abort()
                     # cannot wake its blocked writer or reader at the deadline.
-                    # Mark the socket itself so concurrent closes of other
-                    # sockets cannot overwrite the mark before this reader
-                    # observes its wake-up error.
-                    ws.dashscope_interrupted = True
                     try:
                         sock.shutdown(socket.SHUT_RDWR)
                     except OSError:

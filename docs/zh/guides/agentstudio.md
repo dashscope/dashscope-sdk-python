@@ -17,7 +17,8 @@ description: "创建托管智能体、运行会话、消费事件、管理沙箱
 `client.agentstudio.sandbox` 在首次使用时挂载 Sandbox API，复用 AgentStudio 的地址和 HTTP 连接池（示例把 `dashscope.Client(base_url=...)` 指向 `DASHSCOPE_AGENTSTUDIO_URL`）。它提供 `templates`、`sandboxes`、`agents` 和 `template_files` 四个入口；也可以直接创建 `SandboxClient` / `AsyncSandboxClient`。
 
 - 沙箱生命周期：`templates.create(TemplateCreateRequest(...))` → `templates.wait_ready(...)` → `sandboxes.create(SandboxCreateRequest(template_id=...))` → `instance.connect(...)`。结束后释放实例并删除模板。
-- Harness Agent：`agents.launch_async(LaunchRequest(image=..., model_config=ModelConfig(...)))` 使用独立的模型凭据（`base_url`、`api_key`），不会复用平台 Key。用 `agent.default_session.submit(...).wait()` 跑一轮对话，最后 `agents.release(instance_id)`。
+- Harness Agent：`accepted = agents.launch_async(LaunchRequest(image=..., model_config=ModelConfig(...)))` 使用独立的模型凭据（`base_url`、`api_key`），不会复用平台 Key。
+  在 `try` 中先用 `agent = accepted.wait()` 等待实例就绪，再用 `agent.default_session.submit(...).wait()` 跑一轮对话；在 `finally` 中调用 `agents.release(accepted.instance_id).wait()`，确认实例已释放。
 - 原生 Web UI：`sandboxes.open_web_ui(image, WebUiOptions(...))` 返回 `preview_url`。`preview.close()` 只释放自己新建的资源，复用的实例和模板会保留。
 
 | 下一步 | 示例 |

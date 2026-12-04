@@ -17,7 +17,8 @@ Use AgentStudio when the service should own the agent and its sessions. If your 
 `client.agentstudio.sandbox` mounts the Sandbox API on first use, sharing the AgentStudio endpoint and HTTP pool (the examples point `dashscope.Client(base_url=...)` at `DASHSCOPE_AGENTSTUDIO_URL`). It exposes `templates`, `sandboxes`, `agents` and `template_files`; `SandboxClient` / `AsyncSandboxClient` can also be created directly.
 
 - Sandbox lifecycle: `templates.create(TemplateCreateRequest(...))` → `templates.wait_ready(...)` → `sandboxes.create(SandboxCreateRequest(template_id=...))` → `instance.connect(...)`. Release the instance and delete the template when done.
-- Harness Agents: `agents.launch_async(LaunchRequest(image=..., model_config=ModelConfig(...)))` takes separate model credentials (`base_url`, `api_key`); the platform key is not reused. Run a turn with `agent.default_session.submit(...).wait()`, then `agents.release(instance_id)`.
+- Harness Agents: `accepted = agents.launch_async(LaunchRequest(image=..., model_config=ModelConfig(...)))` takes separate model credentials (`base_url`, `api_key`); the platform key is not reused.
+  In `try`, wait for `agent = accepted.wait()` before running `agent.default_session.submit(...).wait()`. In `finally`, call `agents.release(accepted.instance_id).wait()` to confirm release.
 - Native Web UI: `sandboxes.open_web_ui(image, WebUiOptions(...))` returns a `preview_url`. `preview.close()` releases only the resources it created; reused instances and templates are preserved.
 
 | Next step | Example |

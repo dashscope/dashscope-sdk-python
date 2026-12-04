@@ -672,11 +672,9 @@ class RealtimeSession(WsSessionBase):
                     raise APITimeoutError(detail=str(exc)) from exc
                 except OSError:
                     # Winsock wakes a blocked reader with a socket error
-                    # instead of EOF when close() interrupts the socket;
-                    # treat that shutdown echo as EOF. Errors on a retired
-                    # socket that we did not interrupt still reach the
-                    # blocked caller.
-                    if not getattr(ws, "dashscope_interrupted", False):
+                    # instead of EOF when local cleanup closes the socket.
+                    # Unmarked socket errors still reach the caller.
+                    if not getattr(ws, "dashscope_closing", False):
                         raise
                     raw = None
                 with self._lock:

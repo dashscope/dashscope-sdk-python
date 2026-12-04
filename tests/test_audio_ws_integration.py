@@ -1441,12 +1441,16 @@ def test_realtime_faults_during_active_response(
     expected_error,
 ):
     created = {"type": "response.created", "response": {"id": "r-active"}}
+    created_read = Future()
 
     async def scenario(ws, request):
         await ws.send_json(created)
         if failure == "invalid-json":
             await ws.send_str("{broken")
         elif failure == "tcp-abort":
+            # A TCP abort can discard unread data, especially on Windows.
+            # Wait for the client to enter the active-response state first.
+            await _wait_for_return(created_read)
             request.transport.abort()
 
     with local_ws_server(scenario) as server:
@@ -1455,20 +1459,8 @@ def test_realtime_faults_during_active_response(
             ws_url=server.url,
             timeout=0.5,
         ) as session:
-            if failure == "tcp-abort" and sys.platform == "win32":
-                # The RST can discard the buffered created event before
-                # the client reads it; either delivery or an immediately
-                # dead session proves the fault path.
-                try:
-                    first = session.recv_event()
-                except APIConnectionError:
-                    first = None
-                if first is None:
-                    assert session.recv_event() is None
-                    return
-                assert first == created
-            else:
-                assert session.recv_event() == created
+            assert session.recv_event() == created
+            created_read.set_result(None)
             with pytest.raises(expected_error):
                 session.recv_event()
 

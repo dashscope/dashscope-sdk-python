@@ -842,17 +842,28 @@ def test_local_close_wakes_a_native_blocked_send(resource):
         local.close()
 
 
-def test_close_silences_a_socket_error_waking_the_reader(resource):
+@pytest.mark.parametrize("ack_close", [False, True], ids=["deadline", "ack"])
+def test_close_silences_a_socket_error_waking_the_reader(
+    resource,
+    ack_close,
+    monkeypatch,
+):
     # Windows wakes a blocked recv with a socket error instead of EOF;
     # once close() has detached the socket, that error is the shutdown
     # echo and must not surface to the caller.
+    if ack_close:
+        # The ACK must drive socket cleanup rather than the deadline timer.
+        monkeypatch.setattr(
+            "dashscope.resources.audio._ws_session._CLOSE_TIMEOUT",
+            10,
+        )
     entered, release = threading.Event(), threading.Event()
     results, failures = [], []
 
     class InterruptedSocket(WebSocket):
         def recv(self):
             entered.set()
-            assert release.wait(2)
+            assert release.wait(5)
             raise ConnectionAbortedError("close interrupt")
 
     local, peer = socket.socketpair()
@@ -878,20 +889,20 @@ def test_close_silences_a_socket_error_waking_the_reader(resource):
         assert entered.wait(2)
         closer.start()
         assert remote.recv_frame().opcode == 8
-        # Do not ack: the close deadline must interrupt the socket, and
-        # that interrupt marks the reader's wake-up error as the shutdown
-        # echo (a socket error on Windows, EOF on POSIX).
+        if ack_close:
+            remote.send_close()
         closer.join(3)
         assert not closer.is_alive()
         release.set()
         receiver.join(2)
         assert not receiver.is_alive()
-        assert results == [None]
         assert failures == []
+        assert results == [None]
     finally:
         release.set()
         remote.shutdown()
         receiver.join(3)
-        closer.join(3)
+        if closer.ident is not None:
+            closer.join(3)
         session.close()
         local.close()
