@@ -10,7 +10,6 @@ SSE framing, upload limits and preview resource ownership. No cloud needed.
 import base64
 import io
 import json
-import os
 import struct
 import subprocess
 import threading
@@ -171,7 +170,10 @@ def test_resource_id_quotes_for_url_use():
     assert v.resource_id("a-b._~") == "a-b._~"
 
 
-@pytest.mark.parametrize("value", [True, 0, -1, float("inf"), float("nan"), "3"])
+@pytest.mark.parametrize(
+    "value",
+    [True, 0, -1, float("inf"), float("nan"), "3"],
+)
 def test_positive_rejects_non_durations(value):
     with pytest.raises(ValueError):
         v.positive(value, "timeout")
@@ -564,7 +566,10 @@ def test_wait_ready_polls_until_ready():
     assert status.ready
 
 
-@pytest.mark.parametrize("failed", ["ERROR", "FAILED", "CANCELLED", "CANCELED"])
+@pytest.mark.parametrize(
+    "failed",
+    ["ERROR", "FAILED", "CANCELLED", "CANCELED"],
+)
 def test_wait_ready_raises_on_failed_build(failed):
     def handle(request):
         return httpx.Response(200, json={"status": failed})
@@ -932,7 +937,7 @@ def _uploaded_file(file_id="f1", instance="ai-unit"):
         [_uploaded_file(), _uploaded_file()],  # duplicate
         [_uploaded_file(), _uploaded_file("f2", "ai-other")],  # cross-instance
         ["not-an-uploaded-file"],
-        [_uploaded_file("f%d" % i) for i in range(17)],  # too many
+        [_uploaded_file(f"f{i}") for i in range(17)],  # too many
     ],
 )
 def test_submit_with_files_rejects_invalid_references(files):
@@ -1297,7 +1302,10 @@ async def test_async_subscription_supports_awaitable_callback():
         assert [e["sequence"] for e in received] == [1]
         with pytest.raises(ValueError):
             sub.__aiter__()
-        await transport.aclose()# --- Web UI option validation ----------------------------------------------
+        await transport.aclose()
+
+
+# --- Web UI option validation ----------------------------------------------
 
 
 def test_validate_rejects_unsupported_image_and_options_type():
@@ -1356,13 +1364,19 @@ def test_validate_accepts_openclaw_model_api():
     for api in ("openai-completions", "anthropic-messages"):
         validated = web_ui_module._validate(
             OfficialImage.OPENCLAW,
-            WebUiOptions(model_base_url="https://m.test", openclaw_model_api=api),
+            WebUiOptions(
+                model_base_url="https://m.test",
+                openclaw_model_api=api,
+            ),
         )
         assert validated.openclaw_model_api == api
     with pytest.raises(ValueError):
         web_ui_module._validate(
             OfficialImage.OPENCLAW,
-            WebUiOptions(model_base_url="https://m.test", openclaw_model_api="other"),
+            WebUiOptions(
+                model_base_url="https://m.test",
+                openclaw_model_api="other",
+            ),
         )
 
 
@@ -1605,7 +1619,10 @@ def test_open_web_ui_rejects_template_mismatch(monkeypatch):
         with pytest.raises(ValueError):
             client.sandboxes.open_web_ui(
                 OfficialImage.DEEPSEEK_HARNESS,
-                WebUiOptions(sandbox_id="sbx-unit", ready_template_id="tpl-other"),
+                WebUiOptions(
+                    sandbox_id="sbx-unit",
+                    ready_template_id="tpl-other",
+                ),
             )
     assert calls == [("POST", "/sandbox/sandboxes/sbx-unit/connect")]
 
@@ -1743,7 +1760,10 @@ def test_stdout_rejects_invalid_process_streams(response):
 
 def test_read_token_extracts_and_validates():
     assert (
-        _bootstrap._read_token("noise\nDSH_WEB_TOKEN= abc_123- \n", "DSH_WEB_TOKEN=")
+        _bootstrap._read_token(
+            "noise\nDSH_WEB_TOKEN= abc_123- \n",
+            "DSH_WEB_TOKEN=",
+        )
         == "abc_123-"
     )
     with pytest.raises(OSError):
@@ -1764,7 +1784,12 @@ def test_approve_pairing_requires_uuid():
 
 def test_configure_dsh_model_writes_credentials_only_with_key():
     bootstrap = Mock()
-    _bootstrap._configure_dsh_model(bootstrap, "https://m.test", "qwen", "secret")
+    _bootstrap._configure_dsh_model(
+        bootstrap,
+        "https://m.test",
+        "qwen",
+        "secret",
+    )
     assert bootstrap.command.call_count == 1
     puts = bootstrap.put_json.call_args_list
     assert [call[0][0] for call in puts] == [
@@ -1785,9 +1810,18 @@ def test_configure_dsh_model_writes_credentials_only_with_key():
 
 
 def test_openclaw_config_without_model_keeps_gateway_only():
-    config = _bootstrap._openclaw_config("https://origin", False, "", "", "", False)
+    config = _bootstrap._openclaw_config(
+        "https://origin",
+        False,
+        "",
+        "",
+        "",
+        False,
+    )
     assert set(config) == {"gateway"}
-    assert config["gateway"]["controlUi"]["allowedOrigins"] == ["https://origin"]
+    assert config["gateway"]["controlUi"]["allowedOrigins"] == [
+        "https://origin",
+    ]
     assert config["gateway"]["auth"]["mode"] == "token"
 
 
@@ -1807,7 +1841,9 @@ def test_openclaw_config_with_key_uses_file_secret():
         config["secrets"]["providers"]["sdkwebmodel"]["path"]
         == _bootstrap._OPENCLAW_KEY
     )
-    assert config["agents"]["defaults"]["model"]["primary"] == "bailian-qwen/qwen"
+    assert (
+        config["agents"]["defaults"]["model"]["primary"] == "bailian-qwen/qwen"
+    )
     without_key = _bootstrap._openclaw_config(
         "https://origin",
         True,
@@ -1827,7 +1863,15 @@ def test_start_openclaw_port_in_use_maps_error():
     bootstrap = Mock()
     bootstrap.command.side_effect = ["", "OPENCLAW_WEB_PORT_IN_USE\n"]
     with pytest.raises(SandboxAPIError) as error:
-        _bootstrap._start_openclaw(bootstrap, "https://origin", True, "", "", "", "")
+        _bootstrap._start_openclaw(
+            bootstrap,
+            "https://origin",
+            True,
+            "",
+            "",
+            "",
+            "",
+        )
     assert error.value.code == "WEB_UI_PORT_IN_USE"
 
 
@@ -1844,7 +1888,10 @@ def test_start_openclaw_writes_key_only_for_fresh_model():
         "",
     )
     assert token == "tok-1"
-    bootstrap.put_file.assert_called_once_with(_bootstrap._OPENCLAW_KEY, b"secret")
+    bootstrap.put_file.assert_called_once_with(
+        _bootstrap._OPENCLAW_KEY,
+        b"secret",
+    )
 
     bootstrap = Mock()
     bootstrap.command.side_effect = ["", "OPENCLAW_WEB_TOKEN=tok-2\n"]
@@ -1861,12 +1908,12 @@ def test_start_openclaw_writes_key_only_for_fresh_model():
 
 
 def _connection(**overrides):
-    values = dict(
-        domain="sbx.test",
-        envd_url="https://envd.sbx.test",
-        envd_access_token="envd-tok",
-        traffic_access_token="traffic-tok",
-    )
+    values = {
+        "domain": "sbx.test",
+        "envd_url": "https://envd.sbx.test",
+        "envd_access_token": "envd-tok",
+        "traffic_access_token": "traffic-tok",
+    }
     values.update(overrides)
     return SandboxConnection(**values)
 
@@ -1982,16 +2029,25 @@ def test_launch_request_selection_rules():
     with pytest.raises(ValueError):
         LaunchRequest(image=OfficialImage.BROWSER)
     with pytest.raises(ValueError):
-        LaunchRequest(image=OfficialImage.OPENCLAW, harness_type="deepseek-harness")
+        LaunchRequest(
+            image=OfficialImage.OPENCLAW,
+            harness_type="deepseek-harness",
+        )
     with pytest.raises(ValueError):
         LaunchRequest(harness_type="codex")
     with pytest.raises(ValueError):
-        LaunchRequest(harness_type="openclaw", template_id="tpl-unit", image_name="c")
+        LaunchRequest(
+            harness_type="openclaw",
+            template_id="tpl-unit",
+            image_name="c",
+        )
     with pytest.raises(ValueError):
         LaunchRequest(harness_type="openclaw", runtime_budget_seconds=299)
     assert (
-        LaunchRequest(harness_type="openclaw", runtime_budget_seconds=300)
-        .runtime_budget_seconds
+        LaunchRequest(
+            harness_type="openclaw",
+            runtime_budget_seconds=300,
+        ).runtime_budget_seconds
         == 300
     )
 
@@ -2054,7 +2110,12 @@ def test_template_create_harness_and_model_wire_fields():
     with pytest.raises(ValueError):
         TemplateCreateRequest(name="  ", cpu_count=2, memory_mb=2048)
     with pytest.raises(ValueError):
-        TemplateCreateRequest(name="t", cpu_count=2, memory_mb=2048, auto_pause_time=299)
+        TemplateCreateRequest(
+            name="t",
+            cpu_count=2,
+            memory_mb=2048,
+            auto_pause_time=299,
+        )
 
 
 def test_template_update_requires_paired_compute():
@@ -2071,7 +2132,11 @@ def test_template_update_requires_paired_compute():
 
 
 def test_sandbox_create_request_validation():
-    request = SandboxCreateRequest(template_id="tpl-unit", timeout=600, secure=True)
+    request = SandboxCreateRequest(
+        template_id="tpl-unit",
+        timeout=600,
+        secure=True,
+    )
     assert request.to_dict() == {
         "templateID": "tpl-unit",
         "timeout": 600,
@@ -2186,7 +2251,10 @@ async def test_async_templates_create_wait_and_delete():
         },
         ("DELETE", "/sandbox/templates/tpl-unit"): None,
     }
-    async with _async_sandbox(_router(routes, calls), poll_interval=0.01) as client:
+    async with _async_sandbox(
+        _router(routes, calls),
+        poll_interval=0.01,
+    ) as client:
         template = await client.templates.create(
             TemplateCreateRequest(
                 name="t",
@@ -2196,7 +2264,9 @@ async def test_async_templates_create_wait_and_delete():
             ),
         )
         assert template.id == "tpl-unit"
-        assert (await client.templates.wait_ready("tpl-unit", "b1", timeout=5)).ready
+        assert (
+            await client.templates.wait_ready("tpl-unit", "b1", timeout=5)
+        ).ready
         await client.templates.delete("tpl-unit")
     assert calls[-1] == ("DELETE", "/sandbox/templates/tpl-unit")
 
@@ -2216,7 +2286,9 @@ async def test_async_sandbox_lifecycle():
         handle = await client.sandboxes.create(
             SandboxCreateRequest(template_id="tpl-unit"),
         )
-        assert (await client.sandboxes.list(state="running"))[0].id == "sbx-unit"
+        assert (await client.sandboxes.list(state="running"))[
+            0
+        ].id == "sbx-unit"
         connected = await handle.connect()
         assert connected.connection.envd_access_token == "envd-tok"
         await handle.pause()
@@ -2261,7 +2333,9 @@ async def test_async_template_files_upload_and_download(tmp_path):
         await client.template_files.upload_content(ticket, source)
         file = await client.template_files.complete("file-unit")
         assert file.status == "available"
-        assert await client.template_files.download("file-unit", target) == target
+        assert (
+            await client.template_files.download("file-unit", target) == target
+        )
     assert target.read_bytes() == b"downloaded"
 
 
@@ -2286,7 +2360,10 @@ async def test_async_template_files_multipart_upload_and_wait(tmp_path):
     async with _async_sandbox(handle, poll_interval=0.01) as client:
         file = await client.template_files.upload(source)
         assert file.id == "file-unit"
-        ready = await client.template_files.wait_available("file-unit", timeout=5)
+        ready = await client.template_files.wait_available(
+            "file-unit",
+            timeout=5,
+        )
         assert ready.status == "available"
 
 
