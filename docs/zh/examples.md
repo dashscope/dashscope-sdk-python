@@ -43,6 +43,7 @@ python -m pip install .
 | 合成、转写或接入实时语音 | [语音示例目录](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/README.md) | [语音](guides/audio.md)、[Qwen Live](guides/qwen-live-python-sdk.md) |
 | 上传数据或跟踪微调 | [文件](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/files/files.py)、[微调](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/fine_tuning/fine_tunes.py) | [文件与微调](guides/files-finetunes.md) |
 | 统计 Token 或运行托管智能体 | [Token 计数](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/text_generation/tokenization.py)、[AgentStudio](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio.py) | [分词器](guides/tokenization.md)、[AgentStudio](guides/agentstudio.md) |
+| 运行沙箱、Harness Agent 或原生 Web UI | [沙箱生命周期](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_sandbox.py)、[沙箱 Agent](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_sandbox_agent.py)、[沙箱 Web UI](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_sandbox_web_ui.py) | [AgentStudio](guides/agentstudio.md) |
 
 百炼应用、决策模型、听悟和模型列表另见[能力速查示例](guides/recipes.md)。
 

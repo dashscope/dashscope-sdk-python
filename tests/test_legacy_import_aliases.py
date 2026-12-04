@@ -123,7 +123,12 @@ def test_leftover_1x_client_dir_does_not_shadow_client_module(tmp_path):
     for entry in (_REPO / "dashscope").iterdir():
         if entry.name == "__pycache__":
             continue
-        (installed / entry.name).symlink_to(entry)
+        try:
+            (installed / entry.name).symlink_to(entry)
+        except OSError:
+            # Windows without symlink privilege (non-elevated, no
+            # developer mode) cannot build the fake site-packages tree.
+            pytest.skip("symlink creation not permitted on this platform")
 
     stale = installed / "client"
     stale.mkdir()
