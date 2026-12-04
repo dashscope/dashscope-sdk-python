@@ -410,6 +410,7 @@ client = dashscope.Client(region="ap-southeast-1", workspace="ws-xxx123")
 说明：
 
 - **未配置 workspace？** SDK 会回退到传统的共享网关（北京为 `https://dashscope.aliyuncs.com`）并发出 `UserWarning`。这可以正常工作，但为了性能与稳定性，推荐使用业务空间专属网关。
+- **region 是 DNS 标签，而非固定白名单。** `region=` 必须是小写 DNS 标签（`cn-beijing`、`ap-southeast-1`……）。配置了 `workspace` 时，任何格式正确的标签都会被接受——新开地域无需升级 SDK 即可使用，未知地域仅发出 `UserWarning`。未配置 `workspace` 时，地域必须有已知的共享网关映射。
 - 基于 WebSocket 的实时 API（实时语音、多模态对话）在 `cn-beijing` 与 `ap-southeast-1` 提供。
 - 批量推理、模型调优、应用开发目前仅在 `cn-beijing` 与 `ap-southeast-1` 提供。
 - `base_url=`（或 `DASHSCOPE_BASE_URL`）会覆盖一切 —— 这是自定义/私有网关的逃生舱，且不要求配置 workspace。
@@ -439,6 +440,15 @@ client = dashscope.Client(region="ap-southeast-1", workspace="ws-xxx123")
 | 模型 | `client.models.list/get(...)` | [`models/models.py`](examples/01_atomic_capabilities/models/models.py) |
 | 模型调优 | `client.fine_tunes.create/get/list/wait/cancel/delete(...)` | [`fine_tuning/fine_tunes.py`](examples/01_atomic_capabilities/fine_tuning/fine_tunes.py) |
 | 模型部署 | `client.deployments.create/scale/list/delete(...)` | [`fine_tuning/`](examples/01_atomic_capabilities/fine_tuning/) |
+| 模型限额与授权 | `client.models.limits.get(model)` / `client.models.permissions.get(model)` / `client.models.is_available(model)` | [`models/model_limits.py`](examples/01_atomic_capabilities/models/model_limits.py) |
+| Batch 批量（文件输入） | `client.batches.files.upload(...)` → `client.batches.create/wait/download_output(...)` | [`batch/batch_jobs.py`](examples/01_atomic_capabilities/batch/batch_jobs.py) |
+| Batch Chat（单请求排队） | `client.batch_chat.completions.create(...)` | [`batch/batch_chat.py`](examples/01_atomic_capabilities/batch/batch_chat.py) |
+| Responses API（可存储、可流式） | `client.responses.create/get/delete(...)`、`.input_items.list(...)` | [`responses/responses.py`](examples/01_atomic_capabilities/responses/responses.py) |
+| Conversations（服务端历史） | `client.conversations.create/update/delete(...)`、`.items.list(...)` | [`responses/conversations.py`](examples/01_atomic_capabilities/responses/conversations.py) |
+| Anthropic Messages | `client.messages.create(...)`（原生内容块、SSE 流式） | [`messages/anthropic_messages.py`](examples/01_atomic_capabilities/messages/anthropic_messages.py) |
+| 模型压缩（量化） | `client.fine_tunes.compress.templates.list(...)` / `.jobs.create/wait/logs(...)` | [`fine_tuning/compress.py`](examples/01_atomic_capabilities/fine_tuning/compress.py) |
+| 管控面（只读，RAM 凭证） | `dashscope.management.ManagementClient(...)` —— `.workspaces` / `.api_keys` / `.billing` / `.token_plan`（`pip install 'dashscope[management]'`） | [`02_advanced_engineering/management_client.py`](examples/02_advanced_engineering/management_client.py) |
+| 跨地域发现 | `dashscope.RegionRouter(clients, allow_cross_region=True).models.available_regions(model)` | [`02_advanced_engineering/region_router.py`](examples/02_advanced_engineering/region_router.py) |
 | Agentic RL | `client.rl`（`.jobs`、`register_functions`、`upload_data`） | [`fine_tuning/reinforcement_learning.py`](examples/01_atomic_capabilities/fine_tuning/reinforcement_learning.py) |
 | 百炼应用 | `client.apps.completions.create(...)` | [`applications/apps.py`](examples/01_atomic_capabilities/applications/apps.py) |
 | AgentStudio（智能体、会话、记忆） | `client.agentstudio` | [`03_agent_recipes/agentstudio.py`](examples/03_agent_recipes/agentstudio.py) |
