@@ -769,7 +769,9 @@ def _fill_until_send_blocks(sock):
     finally:
         sock.settimeout(None)
     if not blocked:
-        raise AssertionError("socket pair never filled; backpressure not formed")
+        raise AssertionError(
+            "socket pair never filled; backpressure not formed",
+        )
 
 
 def test_local_close_wakes_a_native_blocked_send(resource):
@@ -818,7 +820,12 @@ def test_local_close_wakes_a_native_blocked_send(resource):
                     ),
                 ),
             )
-        assert failures
+        # Winsock closesocket() may wake a blocked send with either an
+        # error or a normal completion, so on Windows the send may finish
+        # instead of raising; close must still not hang and must release
+        # the socket either way.
+        if sys.platform != "win32":
+            assert failures
         expected = (
             APIConnectionError
             if resource is resource._client.audio.live

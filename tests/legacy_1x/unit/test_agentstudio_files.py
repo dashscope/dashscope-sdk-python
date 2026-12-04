@@ -11,6 +11,7 @@ fixtures return 200 with a body.
 from __future__ import annotations
 
 import asyncio
+import io
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -18,6 +19,7 @@ import pytest
 
 from dashscope.agentstudio import AsyncClient, Client
 from dashscope.agentstudio.resources.files import FileContent
+from dashscope.agentstudio.transport import APIResponse
 
 _CONTENT = b"0123456789" * 32
 
@@ -142,3 +144,133 @@ def test_async_download_write_to_file(async_client, tmp_path):
 
     written = asyncio.run(_run())
     assert written.read_bytes() == _CONTENT
+
+
+# ---------------------------------------------------------------------------
+# Upload MIME guessing
+#
+# The service routes skill ZIPs by their declared multipart Content-Type;
+# an octet-stream ZIP never becomes available to skills.create (409
+# SKILL_FILE_NOT_FOUND). Match the Java SDK's extension-based guessing.
+# ---------------------------------------------------------------------------
+
+
+class _UploadTx:
+    """Recording transport answering POST /files with a File payload."""
+
+    def __init__(self):
+        self.calls: List[Dict[str, Any]] = []
+
+    def request(self, method, path, **kwargs):
+        self.calls.append({"method": method, "path": path, **kwargs})
+        return APIResponse(
+            data={"id": "file_1", "filename": "upload.zip"},
+            request_id="req_up",
+        )
+
+
+class _AsyncUploadTx:
+    def __init__(self):
+        self.calls: List[Dict[str, Any]] = []
+
+    async def request(self, method, path, **kwargs):
+        self.calls.append({"method": method, "path": path, **kwargs})
+        return APIResponse(
+            data={"id": "file_1", "filename": "upload.zip"},
+            request_id="req_up",
+        )
+
+
+@pytest.fixture(name="upload_client")
+def _upload_client_fixture():
+    c = Client(api_key="test-key", base_url="http://test")
+    c.transport = _UploadTx()
+    return c
+
+
+@pytest.fixture(name="async_upload_client")
+def _async_upload_client_fixture():
+    c = AsyncClient(api_key="test-key", base_url="http://test")
+    c.transport = _AsyncUploadTx()
+    return c
+
+
+def test_upload_zip_path_guesses_application_zip(upload_client, tmp_path):
+    zip_path = tmp_path / "skill.zip"
+    zip_path.write_bytes(b"PK\x03\x04fake-zip-bytes")
+
+    upload_client.files.upload(zip_path)
+
+    call = upload_client.transport.calls[0]
+    assert call["method"] == "POST"
+    assert call["path"] == "/files"
+    filename, _fileobj, content_type = call["files"]["file"]
+    assert filename == "skill.zip"
+    assert content_type == "application/zip"
+
+
+@pytest.mark.parametrize(
+    ("suffix", "expected"),
+    [
+        (".pdf", "application/pdf"),
+        (".png", "image/png"),
+        (".jpg", "image/jpeg"),
+        (".jpeg", "image/jpeg"),
+        (".gif", "image/gif"),
+        (".txt", "text/plain"),
+        (".json", "application/json"),
+        (".bin", "application/octet-stream"),
+    ],
+)
+def test_upload_guesses_mime_from_extension(
+    upload_client,
+    tmp_path,
+    suffix,
+    expected,
+):
+    path = tmp_path / f"data{suffix}"
+    path.write_bytes(b"payload")
+
+    upload_client.files.upload(path)
+
+    assert upload_client.transport.calls[0]["files"]["file"][2] == expected
+
+
+def test_upload_explicit_mime_type_overrides_guess(upload_client, tmp_path):
+    zip_path = tmp_path / "skill.zip"
+    zip_path.write_bytes(b"PK\x03\x04fake-zip-bytes")
+
+    upload_client.files.upload(zip_path, mime_type="application/custom")
+
+    assert (
+        upload_client.transport.calls[0]["files"]["file"][2]
+        == "application/custom"
+    )
+
+
+def test_upload_named_stream_guesses_application_zip(upload_client):
+    stream = io.BytesIO(b"PK\x03\x04fake-zip-bytes")
+    stream.name = "skill.zip"
+
+    upload_client.files.upload(stream)
+
+    assert (
+        upload_client.transport.calls[0]["files"]["file"][2]
+        == "application/zip"
+    )
+
+
+def test_async_upload_zip_path_guesses_application_zip(
+    async_upload_client,
+    tmp_path,
+):
+    zip_path = tmp_path / "skill.zip"
+    zip_path.write_bytes(b"PK\x03\x04fake-zip-bytes")
+
+    async def _run():
+        return await async_upload_client.files.upload(zip_path)
+
+    asyncio.run(_run())
+
+    call = async_upload_client.transport.calls[0]
+    assert call["files"]["file"][2] == "application/zip"

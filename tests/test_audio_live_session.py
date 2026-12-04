@@ -1944,7 +1944,9 @@ def _fill_until_send_blocks(sock):
     finally:
         sock.settimeout(None)
     if not blocked:
-        raise AssertionError("socket pair never filled; backpressure not formed")
+        raise AssertionError(
+            "socket pair never filled; backpressure not formed",
+        )
 
 
 def test_close_interrupts_native_websocket_send_under_backpressure(client):
@@ -1989,7 +1991,12 @@ def test_close_interrupts_native_websocket_send_under_backpressure(client):
         assert closed.wait(2), "close blocked behind the pending send"
         sender.join(2)
         assert not sender.is_alive()
-        assert failures
+        # Winsock closesocket() may wake a blocked send with either an
+        # error or a normal completion, so on Windows the send may finish
+        # instead of raising; close must still not hang and must release
+        # the socket either way.
+        if sys.platform != "win32":
+            assert failures
         assert local.fileno() == -1
     finally:
         peer.close()
