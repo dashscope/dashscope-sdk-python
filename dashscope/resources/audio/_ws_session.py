@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import socket
+import sys
 import threading
 from typing import Any, Mapping, Optional, TypeVar, Union
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -166,6 +167,9 @@ class WsSessionBase:
                         # Raw writes share the native lock with automatic Close
                         # replies; send_frame() acquires this same lock again.
                         self._ws.lock = threading.RLock()
+                        # A connector may hand back a reused socket object;
+                        # a fresh session must not inherit its interrupt mark.
+                        self._ws.dashscope_interrupted = False
                 except BaseException as exc:
                     self._on_connect_error(exc)
                     closing_ws = self._detach_socket()
@@ -247,10 +251,22 @@ class WsSessionBase:
                 def interrupt() -> None:
                     # close() sets connected=False before sending, so abort()
                     # cannot wake its blocked writer or reader at the deadline.
+                    # Mark the socket itself so concurrent closes of other
+                    # sockets cannot overwrite the mark before this reader
+                    # observes its wake-up error.
+                    ws.dashscope_interrupted = True
                     try:
                         sock.shutdown(socket.SHUT_RDWR)
                     except OSError:
                         pass
+                    if sys.platform == "win32":
+                        # Winsock shutdown() only disallows *subsequent*
+                        # calls; a thread already blocked in recv/send
+                        # stays blocked until the handle is closed.
+                        try:
+                            sock.close()
+                        except OSError:
+                            pass
 
                 def release() -> None:
                     interrupt()

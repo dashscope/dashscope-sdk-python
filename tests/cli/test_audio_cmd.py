@@ -804,7 +804,9 @@ class TestRealtimeRun:
                 str(source),
             ],
         )
-        assert result.stdout_bytes == b"hi there\n"
+        # Windows text-mode stdout turns the echoed \n into \r\n; the
+        # payload contract is the text, not the platform's line ending.
+        assert result.stdout_bytes.replace(b"\r\n", b"\n") == b"hi there\n"
 
     def test_instructions_drive_the_response(self, invoke, realtime, tmp_path):
         source = tmp_path / "in.pcm"

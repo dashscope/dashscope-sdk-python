@@ -812,3 +812,58 @@ def test_local_close_wakes_a_native_blocked_send(resource):
             closer.join(3)
         session.close()
         local.close()
+
+
+def test_close_silences_a_socket_error_waking_the_reader(resource):
+    # Windows wakes a blocked recv with a socket error instead of EOF;
+    # once close() has detached the socket, that error is the shutdown
+    # echo and must not surface to the caller.
+    entered, release = threading.Event(), threading.Event()
+    results, failures = [], []
+
+    class InterruptedSocket(WebSocket):
+        def recv(self):
+            entered.set()
+            assert release.wait(2)
+            raise ConnectionAbortedError("close interrupt")
+
+    local, peer = socket.socketpair()
+    ws, remote = InterruptedSocket(), WebSocket()
+    ws.sock, ws.connected = local, True
+    remote.sock, remote.connected = peer, True
+    peer.settimeout(2)
+    session = resource.connect(
+        model="route",
+        connector=lambda u, h: ws,
+    ).connect()
+
+    def receive():
+        try:
+            results.append(session.recv_event())
+        except BaseException as exc:
+            failures.append(exc)
+
+    receiver = threading.Thread(target=receive, daemon=True)
+    closer = threading.Thread(target=session.close, daemon=True)
+    receiver.start()
+    try:
+        assert entered.wait(2)
+        closer.start()
+        assert remote.recv_frame().opcode == 8
+        # Do not ack: the close deadline must interrupt the socket, and
+        # that interrupt marks the reader's wake-up error as the shutdown
+        # echo (a socket error on Windows, EOF on POSIX).
+        closer.join(3)
+        assert not closer.is_alive()
+        release.set()
+        receiver.join(2)
+        assert not receiver.is_alive()
+        assert results == [None]
+        assert failures == []
+    finally:
+        release.set()
+        remote.shutdown()
+        receiver.join(3)
+        closer.join(3)
+        session.close()
+        local.close()

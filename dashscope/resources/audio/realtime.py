@@ -645,6 +645,7 @@ class RealtimeSession(WsSessionBase):
     # pylint: disable-next=too-many-branches,too-many-statements
     def recv_event(self) -> Optional[Dict[str, Any]]:
         """Receive a raw event; unfinished responses cannot end silently."""
+        # pylint: disable=too-many-return-statements
         from websocket import (  # pylint: disable=import-outside-toplevel
             WebSocketConnectionClosedException,
             WebSocketTimeoutException,
@@ -669,6 +670,15 @@ class RealtimeSession(WsSessionBase):
                     raw = None
                 except WebSocketTimeoutException as exc:
                     raise APITimeoutError(detail=str(exc)) from exc
+                except OSError:
+                    # Winsock wakes a blocked reader with a socket error
+                    # instead of EOF when close() interrupts the socket;
+                    # treat that shutdown echo as EOF. Errors on a retired
+                    # socket that we did not interrupt still reach the
+                    # blocked caller.
+                    if not getattr(ws, "dashscope_interrupted", False):
+                        raise
+                    raw = None
                 with self._lock:
                     if generation != self._generation:
                         return None

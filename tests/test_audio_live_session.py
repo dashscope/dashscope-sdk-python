@@ -10,6 +10,7 @@ import json
 import re
 import runpy
 import socket
+import sys
 import threading
 import time
 import wave
@@ -1751,8 +1752,11 @@ def test_minimal_live_example_streams_audio_only_after_configuration(
         received[: len(pcm)] == pcm
     )  # No WAV container bytes reach the wire.
     assert received[len(pcm) :] == bytes(41600 - len(pcm))
+    # Windows timer ticks (~15.6 ms) can end Event.wait(0.1) a few ms
+    # early; keep enough margin there while still catching bursts.
+    min_gap = 0.08 if sys.platform == "win32" else 0.095
     assert all(
-        later - earlier >= 0.095
+        later - earlier >= min_gap
         for earlier, later in zip(timestamps, timestamps[1:])
     )  # Slow scheduling must not trigger catch-up bursts.
     assert all(
