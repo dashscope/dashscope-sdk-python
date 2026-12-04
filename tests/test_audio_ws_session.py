@@ -763,6 +763,10 @@ def test_local_close_wakes_a_native_blocked_send(resource):
 
     local, peer = socket.socketpair()
     local.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
+    # Windows autotunes the peer receive window even without recv(), which
+    # can absorb the whole payload over loopback; an explicit SO_RCVBUF
+    # disables autotuning so backpressure forms on every platform.
+    peer.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
     ws = ObservedSocket()
     ws.sock, ws.connected = local, True
     session = resource.connect(

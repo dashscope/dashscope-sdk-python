@@ -1941,6 +1941,10 @@ def test_close_interrupts_native_websocket_send_under_backpressure(client):
 
     local, peer = socket.socketpair()
     local.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
+    # Windows autotunes the peer receive window even without recv(), which
+    # can absorb the whole payload over loopback; an explicit SO_RCVBUF
+    # disables autotuning so backpressure forms on every platform.
+    peer.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
     ws = ObservedWebSocket()
     ws.sock = local
     ws.connected = True
