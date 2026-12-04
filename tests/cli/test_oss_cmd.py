@@ -62,6 +62,8 @@ def test_upload_expands_home_and_emits_json(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    # Windows expanduser() reads USERPROFILE and ignores HOME.
+    monkeypatch.setenv("USERPROFILE", str(home))
     (home / "input.png").write_bytes(b"png")
 
     result = invoke(

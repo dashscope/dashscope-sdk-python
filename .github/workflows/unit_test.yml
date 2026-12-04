@@ -28,6 +28,23 @@ jobs:
             python-version: '3.12'
           - os: ubuntu-latest
             python-version: '3.13'
+          # Cross-OS coverage: Windows and macOS run the same suite on
+          # 3.11 only; the Linux legs above keep the full version range.
+          - os: windows-latest
+            python-version: '3.11'
+          - os: macos-latest
+            python-version: '3.11'
+
+    # Windows defaults to pwsh; Git Bash keeps the bash-only steps
+    # (export, heredoc, $GITHUB_ENV) working on all three OSes.
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      # Windows locales default to cp1252/GBK; force UTF-8 so text I/O
+      # without an explicit encoding behaves the same as on Linux.
+      PYTHONUTF8: '1'
 
     steps:
       - name: Checkout repository
@@ -38,10 +55,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      # pip's cache lives elsewhere on Windows/macOS; ask pip itself.
+      - name: Resolve pip cache directory
+        run: echo "PIP_CACHE_DIR=$(pip cache dir)" >> "$GITHUB_ENV"
+
       - name: Cache pip dependencies
         uses: actions/cache@v4
         with:
-          path: ~/.cache/pip
+          path: ${{ env.PIP_CACHE_DIR }}
           key: ${{ runner.os }}-pip-${{ hashFiles('**/pyproject.toml') }}
           restore-keys: |
             ${{ runner.os }}-pip-

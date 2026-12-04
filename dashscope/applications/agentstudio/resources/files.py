@@ -131,6 +131,31 @@ def _file_size(fileobj: IO[bytes]) -> int:
         return -1
 
 
+# Extension -> Content-Type, mirroring the Java SDK's guessContentType.
+# The service routes uploads by their declared MIME type: a skill ZIP
+# sent as application/octet-stream never becomes available to
+# skills.create (409 SKILL_FILE_NOT_FOUND).
+_MIME_BY_EXTENSION = {
+    ".zip": "application/zip",
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".txt": "text/plain",
+    ".json": "application/json",
+}
+
+
+def _guess_mime_type(filename: str) -> str:
+    """Content-Type for ``filename`` by extension, octet-stream fallback."""
+    lower = filename.lower()
+    for suffix, mime in _MIME_BY_EXTENSION.items():
+        if lower.endswith(suffix):
+            return mime
+    return "application/octet-stream"
+
+
 class Files:
     """File upload / download / list / delete."""
 
@@ -160,7 +185,7 @@ class Files:
                 "file": (
                     filename,
                     payload_obj,
-                    mime_type or "application/octet-stream",
+                    mime_type or _guess_mime_type(filename),
                 ),
             }
             resp = self._client.transport.request(
@@ -289,7 +314,7 @@ class AsyncFiles:
                 "file": (
                     filename,
                     payload_obj,
-                    mime_type or "application/octet-stream",
+                    mime_type or _guess_mime_type(filename),
                 ),
             }
             resp = await self._client.transport.request(

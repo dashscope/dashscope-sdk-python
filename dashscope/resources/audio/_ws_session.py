@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import socket
+import sys
 import threading
 from typing import Any, Mapping, Optional, TypeVar, Union
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -166,6 +167,9 @@ class WsSessionBase:
                         # Raw writes share the native lock with automatic Close
                         # replies; send_frame() acquires this same lock again.
                         self._ws.lock = threading.RLock()
+                        # A connector may hand back a reused socket object;
+                        # a fresh session must not inherit its close mark.
+                        self._ws.dashscope_closing = False
                 except BaseException as exc:
                     self._on_connect_error(exc)
                     closing_ws = self._detach_socket()
@@ -243,6 +247,10 @@ class WsSessionBase:
         try:
             if isinstance(ws, WebSocket) and ws.sock is not None:
                 sock = ws.sock
+                # Both a successful Close handshake and a forced shutdown can
+                # wake a blocked Winsock reader with an OSError. Mark this
+                # detached socket before starting either shutdown path.
+                ws.dashscope_closing = True
 
                 def interrupt() -> None:
                     # close() sets connected=False before sending, so abort()
@@ -251,6 +259,14 @@ class WsSessionBase:
                         sock.shutdown(socket.SHUT_RDWR)
                     except OSError:
                         pass
+                    if sys.platform == "win32":
+                        # Winsock shutdown() only disallows *subsequent*
+                        # calls; a thread already blocked in recv/send
+                        # stays blocked until the handle is closed.
+                        try:
+                            sock.close()
+                        except OSError:
+                            pass
 
                 def release() -> None:
                     interrupt()

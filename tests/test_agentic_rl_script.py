@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import subprocess
+import sys
 
 import pytest
 
@@ -93,6 +94,13 @@ def test_sdk_package_shell_injection_is_rejected(value):
             ["dashscope[extra]==1.0", "dashscope==1.*"],
         ),
     ],
+)
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason=(
+        "the deploy script targets POSIX bash; on Windows runners 'bash'"
+        " resolves to the WSL stub, which exits 1 without a distro"
+    ),
 )
 def test_package_tokens_reach_pip_without_quote_or_glob_changes(
     packages,

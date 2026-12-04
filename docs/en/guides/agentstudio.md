@@ -1,5 +1,5 @@
 ---
-description: "Create a managed agent, run a session, consume events, and choose the right AgentStudio example."
+description: "Create a managed agent, run a session, consume events, manage Sandboxes and Harness Agents, and choose the right AgentStudio example."
 ---
 # AgentStudio
 
@@ -12,10 +12,22 @@ Use AgentStudio when the service should own the agent and its sessions. If your 
 3. Send a user event with `studio.sessions.events.send(session.id, [user_message("Hello")])`. Open `studio.sessions.events.stream(session.id)` with `with` and consume `stream.text_stream` or inspect raw events. A `running` status is not the end of the turn, and `idle` with `requires_action` can mean approval is waiting.
 4. Archive demo sessions and other resources you created when finished; use a test workspace for learning.
 
+## Sandbox, Harness Agents and Web UI
+
+`client.agentstudio.sandbox` mounts the Sandbox API on first use, sharing the AgentStudio endpoint and HTTP pool (the examples point `dashscope.Client(base_url=...)` at `DASHSCOPE_AGENTSTUDIO_URL`). It exposes `templates`, `sandboxes`, `agents` and `template_files`; `SandboxClient` / `AsyncSandboxClient` can also be created directly.
+
+- Sandbox lifecycle: `templates.create(TemplateCreateRequest(...))` → `templates.wait_ready(...)` → `sandboxes.create(SandboxCreateRequest(template_id=...))` → `instance.connect(...)`. Release the instance and delete the template when done.
+- Harness Agents: `accepted = agents.launch_async(LaunchRequest(image=..., model_config=ModelConfig(...)))` takes separate model credentials (`base_url`, `api_key`); the platform key is not reused.
+  In `try`, wait for `agent = accepted.wait()` before running `agent.default_session.submit(...).wait()`. In `finally`, call `agents.release(accepted.instance_id).wait()` to confirm release.
+- Native Web UI: `sandboxes.open_web_ui(image, WebUiOptions(...))` returns a `preview_url`. `preview.close()` releases only the resources it created; reused instances and templates are preserved.
+
 | Next step | Example |
 | --- | --- |
 | Run the full environment → agent → session → stream flow | [AgentStudio quickstart](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio.py) |
 | Schedule and observe a managed run | [Deployments](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_deployments.py) |
 | Publish, pin, bind and archive a Workflow | [Dynamic Workflow recipe](recipes.md#dynamic-workflows) |
+| Manage Sandbox templates and instances | [Sandbox lifecycle](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_sandbox.py) |
+| Run a Harness Agent turn with separate model credentials | [Sandbox Agent](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_sandbox_agent.py) |
+| Open a native Harness Web UI preview | [Sandbox Web UI](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_sandbox_web_ui.py) |
 
 See the [AgentStudio API](../reference/agentstudio.md) for event helpers, approval responses and async resource classes.
