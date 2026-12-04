@@ -1927,6 +1927,26 @@ def test_close_interrupts_native_websocket_receive_without_a_network_error(
         receiver.join(3)
 
 
+def _fill_until_send_blocks(sock):
+    # socketpair() on Windows is emulated over TCP loopback, whose receive
+    # window autotunes upward even when the peer never reads; a tiny
+    # SO_SNDBUF/SO_RCVBUF set after connect cannot reliably create
+    # backpressure there. Empirically fill the pipe until a send times out
+    # so the next send is guaranteed to block on every platform.
+    sock.settimeout(0.25)
+    chunk = b"x" * 65536
+    blocked = False
+    try:
+        for _ in range(1024):
+            sock.send(chunk)
+    except socket.timeout:
+        blocked = True
+    finally:
+        sock.settimeout(None)
+    if not blocked:
+        raise AssertionError("socket pair never filled; backpressure not formed")
+
+
 def test_close_interrupts_native_websocket_send_under_backpressure(client):
     from websocket import WebSocket
 
@@ -1941,10 +1961,7 @@ def test_close_interrupts_native_websocket_send_under_backpressure(client):
 
     local, peer = socket.socketpair()
     local.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
-    # Windows autotunes the peer receive window even without recv(), which
-    # can absorb the whole payload over loopback; an explicit SO_RCVBUF
-    # disables autotuning so backpressure forms on every platform.
-    peer.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+    _fill_until_send_blocks(local)
     ws = ObservedWebSocket()
     ws.sock = local
     ws.connected = True
