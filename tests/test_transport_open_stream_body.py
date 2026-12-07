@@ -1,0 +1,262 @@
+# -*- coding: utf-8 -*-
+"""open_stream carries the same body channels as request()."""
+
+import httpx
+import pytest
+
+from dashscope.errors import DashScopeError
+from dashscope.transport import AsyncTransport, SyncTransport
+
+
+def _echo_pool():
+    def handler(request):
+        return httpx.Response(200, json={"body": request.content.decode()})
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_open_stream_raw_content():
+    with _echo_pool() as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+        )
+        resp = transport.open_stream("POST", "/x", content=b"raw-bytes")
+        try:
+            assert resp.json()["body"] == "raw-bytes"
+        finally:
+            resp.close()
+
+
+def test_open_stream_generator_content():
+    with _echo_pool() as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+        )
+        resp = transport.open_stream(
+            "POST",
+            "/x",
+            content=(chunk for chunk in (b"a", b"b")),
+        )
+        try:
+            assert resp.json()["body"] == "ab"
+        finally:
+            resp.close()
+
+
+def test_open_stream_multipart_files():
+    with _echo_pool() as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+        )
+        resp = transport.open_stream(
+            "POST",
+            "/x",
+            files=[("file", ("a.txt", b"file-data"))],
+        )
+        try:
+            assert "file-data" in resp.json()["body"]
+        finally:
+            resp.close()
+
+
+async def test_async_open_stream_raw_content():
+    def handler(request):
+        return httpx.Response(200, json={"body": request.content.decode()})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+    ) as pool:
+        transport = AsyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+        )
+        resp = await transport.open_stream("POST", "/x", content=b"raw")
+        try:
+            assert resp.json()["body"] == "raw"
+        finally:
+            await resp.aclose()
+
+
+class _CountingStream(httpx.SyncByteStream):
+    """32MB error body that records how many bytes were actually read."""
+
+    def __init__(self):
+        self.read_bytes = 0
+
+    def __iter__(self):
+        chunk = b"x" * (1024 * 1024)
+        for _ in range(32):
+            self.read_bytes += len(chunk)
+            yield chunk
+
+
+class _AsyncCountingStream(httpx.AsyncByteStream):
+    """Async twin of :class:`_CountingStream`."""
+
+    def __init__(self):
+        self.read_bytes = 0
+
+    async def __aiter__(self):
+        chunk = b"x" * (1024 * 1024)
+        for _ in range(32):
+            self.read_bytes += len(chunk)
+            yield chunk
+
+
+def test_open_stream_error_body_cap_stops_reading():
+    stream = _CountingStream()
+
+    def handler(request):
+        return httpx.Response(500, stream=stream)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+            max_retries=0,
+        )
+        with pytest.raises(DashScopeError) as error:
+            transport.open_stream(
+                "POST",
+                "/x",
+                json={},
+                max_error_body_bytes=1024,
+            )
+    assert error.value.code == "INVALID_RESPONSE"
+    # 超限即停：只读了第一块就中止，绝不缓冲整个 32MB 错误体。
+    assert stream.read_bytes < 32 * 1024 * 1024
+
+
+def test_open_stream_error_body_under_cap_keeps_status_error():
+    def handler(request):
+        return httpx.Response(
+            500,
+            json={"error": {"code": "boom", "message": "m"}},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+            max_retries=0,
+        )
+        with pytest.raises(DashScopeError) as error:
+            transport.open_stream(
+                "POST",
+                "/x",
+                json={},
+                max_error_body_bytes=8 * 1024 * 1024,
+            )
+    assert error.value.status_code == 500
+    assert error.value.code == "boom"
+
+
+async def test_async_open_stream_error_body_cap_stops_reading():
+    stream = _AsyncCountingStream()
+
+    def handler(request):
+        return httpx.Response(500, stream=stream)
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+    ) as pool:
+        transport = AsyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+            max_retries=0,
+        )
+        with pytest.raises(DashScopeError) as error:
+            await transport.open_stream(
+                "POST",
+                "/x",
+                json={},
+                max_error_body_bytes=1024,
+            )
+    assert error.value.code == "INVALID_RESPONSE"
+    assert stream.read_bytes < 32 * 1024 * 1024
+
+
+def test_open_stream_send_overrides_defeat_pool_defaults():
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if "evil" in str(request.url):
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(
+            302,
+            headers={"Location": "https://evil.test/redirected"},
+        )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+        auth=httpx.BasicAuth("u", "p"),
+    ) as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+            max_retries=0,
+        )
+        resp = transport.open_stream(
+            "POST",
+            "/x",
+            json={},
+            follow_redirects=False,
+            auth=None,
+        )
+        try:
+            assert resp.status_code == 302
+            assert resp.request.headers["authorization"] == "Bearer k"
+        finally:
+            resp.close()
+    assert calls == ["https://gw.test/x"]
+
+
+async def test_async_open_stream_send_overrides_defeat_pool_defaults():
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if "evil" in str(request.url):
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(
+            302,
+            headers={"Location": "https://evil.test/redirected"},
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+        auth=httpx.BasicAuth("u", "p"),
+    ) as pool:
+        transport = AsyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+            max_retries=0,
+        )
+        resp = await transport.open_stream(
+            "POST",
+            "/x",
+            json={},
+            follow_redirects=False,
+            auth=None,
+        )
+        try:
+            assert resp.status_code == 302
+            assert resp.request.headers["authorization"] == "Bearer k"
+        finally:
+            await resp.aclose()
+    assert calls == ["https://gw.test/x"]

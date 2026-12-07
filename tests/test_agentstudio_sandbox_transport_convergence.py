@@ -1,0 +1,266 @@
+# -*- coding: utf-8 -*-
+"""Sandbox rides the SDK 2.0 transport without changing its semantics."""
+
+import httpx
+import pytest
+
+from dashscope.applications.agentstudio.sandbox.exceptions import (
+    SandboxAPIError,
+)
+from dashscope.applications.agentstudio.sandbox.transport import (
+    AsyncTransport,
+    Transport,
+)
+from dashscope.errors import DashScopeError
+
+BASE = "https://gw.test"
+PATH = "/api/v1/agentstudio/files"
+
+
+def _counting_pool(status=500):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(
+            status,
+            json={"error": {"code": "boom", "message": "m"}},
+        )
+
+    return httpx.Client(transport=httpx.MockTransport(handler)), calls
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_retryable_status_is_never_retried(method):
+    pool, calls = _counting_pool(500)
+    with pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        with pytest.raises(SandboxAPIError):
+            transport.request(method, PATH)
+        transport.close()
+    assert len(calls) == 1
+
+
+def test_pool_default_workspace_headers_are_stripped():
+    seen = {}
+
+    def handler(request):
+        seen.update(request.headers)
+        return httpx.Response(200, json={})
+
+    with httpx.Client(
+        headers={
+            "X-DashScope-WorkSpace": "ws-pool",
+            "X-DashScope-Workspace-Id": "ws-id-pool",
+        },
+        transport=httpx.MockTransport(handler),
+    ) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        transport.request("GET", PATH)
+        transport.close()
+    assert "x-dashscope-workspace" not in seen
+    assert "x-dashscope-workspace-id" not in seen
+    assert seen["authorization"] == "Bearer platform-key"
+
+
+def test_module_tag_stays_unmarked():
+    seen = {}
+
+    def handler(request):
+        seen.update(request.headers)
+        return httpx.Response(200, json={})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        transport.request("GET", PATH)
+        transport.close()
+    assert seen["x-dashscope-sdk-client"].endswith("/agentstudio")
+
+
+def test_http_error_translation_redacts_api_key():
+    def handler(request):
+        return httpx.Response(
+            500,
+            json={"error": {"code": "boom", "message": "leak platform-key"}},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        with pytest.raises(SandboxAPIError) as error:
+            transport.request("POST", PATH)
+        transport.close()
+    assert "platform-key" not in str(error.value)
+    assert "<redacted>" in str(error.value)
+    assert error.value.code == "boom"
+    # 服务器明确返回了状态码 = 结果已知；outcome_unknown 仅属于传输层失败。
+    assert error.value.outcome_unknown is False
+
+
+async def test_async_retryable_status_is_never_retried():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(
+            500,
+            json={"error": {"code": "boom", "message": "m"}},
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+    ) as pool:
+        transport = AsyncTransport(BASE, "platform-key", http_client=pool)
+        with pytest.raises(SandboxAPIError):
+            await transport.request("POST", PATH)
+        await transport.aclose()
+    assert len(calls) == 1
+
+
+class _CountingStream(httpx.SyncByteStream):
+    """32MB error body that records how many bytes were actually read."""
+
+    def __init__(self):
+        self.read_bytes = 0
+
+    def __iter__(self):
+        chunk = b"x" * (1024 * 1024)
+        for _ in range(32):
+            self.read_bytes += len(chunk)
+            yield chunk
+
+
+class _AsyncCountingStream(httpx.AsyncByteStream):
+    """Async twin of :class:`_CountingStream`."""
+
+    def __init__(self):
+        self.read_bytes = 0
+
+    async def __aiter__(self):
+        chunk = b"x" * (1024 * 1024)
+        for _ in range(32):
+            self.read_bytes += len(chunk)
+            yield chunk
+
+
+def test_oversized_error_body_is_capped():
+    stream = _CountingStream()
+
+    def handler(request):
+        return httpx.Response(500, stream=stream)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        with pytest.raises(SandboxAPIError) as error:
+            transport.request("POST", PATH, json={})
+        transport.close()
+    assert error.value.code == "INVALID_RESPONSE"
+    assert "too large" in str(error.value)
+    # 错误体也受 8MB 限额约束，绝不缓冲整个 32MB。
+    assert stream.read_bytes < 32 * 1024 * 1024
+
+
+async def test_async_oversized_error_body_is_capped():
+    stream = _AsyncCountingStream()
+
+    def handler(request):
+        return httpx.Response(500, stream=stream)
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+    ) as pool:
+        transport = AsyncTransport(BASE, "platform-key", http_client=pool)
+        with pytest.raises(SandboxAPIError) as error:
+            await transport.request("POST", PATH, json={})
+        await transport.aclose()
+    assert error.value.code == "INVALID_RESPONSE"
+    assert stream.read_bytes < 32 * 1024 * 1024
+
+
+def test_injected_pool_redirects_never_replay_post():
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if "evil" in str(request.url):
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(
+            302,
+            headers={"Location": "https://evil.test/redirected"},
+        )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+    ) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        with pytest.raises(SandboxAPIError):
+            transport.request("POST", PATH, json={})
+        transport.close()
+    # 非幂等 POST 绝不跟随重定向重放；3xx 按失败处理。
+    assert calls == [BASE + PATH]
+
+
+def test_injected_pool_auth_never_overrides_bearer():
+    seen = {}
+
+    def handler(request):
+        seen["authorization"] = request.headers.get("authorization")
+        return httpx.Response(200, json={})
+
+    with httpx.Client(
+        transport=httpx.MockTransport(handler),
+        auth=httpx.BasicAuth("u", "p"),
+    ) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        transport.request("GET", PATH)
+        transport.close()
+    assert seen["authorization"] == "Bearer platform-key"
+
+
+async def test_async_injected_pool_auth_never_overrides_bearer():
+    seen = {}
+
+    def handler(request):
+        seen["authorization"] = request.headers.get("authorization")
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        auth=httpx.BasicAuth("u", "p"),
+    ) as pool:
+        transport = AsyncTransport(BASE, "platform-key", http_client=pool)
+        await transport.request("GET", PATH)
+        await transport.aclose()
+    assert seen["authorization"] == "Bearer platform-key"
+
+
+def test_core_log_reuses_caller_request_id(caplog):
+    wire = {}
+
+    def handler(request):
+        wire["id"] = request.headers.get("x-dashscope-client-request-id")
+        return httpx.Response(200, json={})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        with caplog.at_level("DEBUG", logger="dashscope"):
+            transport.request("GET", PATH)
+        transport.close()
+    # 核心日志里的 client_request_id 必须是实际上线的那个。
+    assert wire["id"]
+    assert any(wire["id"] in message for message in caplog.messages)
+
+
+def test_translate_fallback_redacts_api_key():
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+    ) as pool:
+        transport = Transport(BASE, "platform-key", http_client=pool)
+        error = transport._translate(
+            DashScopeError("leak platform-key"),
+            "POST",
+            "rid-1",
+        )
+        transport.close()
+    assert "platform-key" not in str(error)
+    assert "<redacted>" in str(error)

@@ -9,7 +9,7 @@ import functools
 import os
 import sys
 import time
-from typing import Any, Mapping, Optional, Union
+from typing import Any, Mapping, Optional, Tuple, Union
 
 import httpx
 
@@ -95,8 +95,8 @@ def _timeout_kwarg(
 
 
 def _merge_headers(
-    base: Mapping[str, str],
-    overrides: Optional[Mapping[str, str]],
+    base: Mapping[str, Any],
+    overrides: Optional[Mapping[str, Any]],
 ) -> dict:
     """``overrides`` on top of ``base``, matched case-insensitively.
 
@@ -118,7 +118,7 @@ def _merge_headers(
 
 
 def _merge_auth_headers(
-    headers: Optional[Mapping[str, str]],
+    headers: Optional[Mapping[str, Any]],
     api_key: Optional[str],
     workspace: Optional[str],
 ) -> Optional[Mapping[str, str]]:
@@ -137,9 +137,9 @@ def _merge_auth_headers(
 
 
 def _request_headers(
-    defaults: Mapping[str, str],
-    sdk: Mapping[str, str],
-    headers: Optional[Mapping[str, str]],
+    defaults: Mapping[str, Any],
+    sdk: Mapping[str, Any],
+    headers: Optional[Mapping[str, Any]],
     api_key: Optional[str],
     workspace: Optional[str],
     options: Optional[RequestOptions] = None,
@@ -164,6 +164,65 @@ def _request_headers(
     if options is not None and options.extra_headers:
         merged = _merge_headers(merged, options.extra_headers)
     return merged
+
+
+def _headers_for_wire(headers: Mapping[str, Any]) -> Tuple[dict, list]:
+    """Split None-valued removals from headers that go on the wire.
+
+    httpx merges client-default headers into every request and offers no
+    per-request removal, so a None value means "strip this header even
+    if the shared pool carries it": the transport pops it from the built
+    request (case-insensitively) before sending.
+    """
+    present = {k: v for k, v in headers.items() if v is not None}
+    removed = [k for k, v in headers.items() if v is None]
+    return present, removed
+
+
+def _client_request_id(headers: Optional[Mapping[str, Any]]) -> str:
+    """Reuse a caller-provided request id so logs match the wire.
+
+    A caller that sets ``x-dashscope-client-request-id`` itself wins over
+    the SDK identity layer; generating a fresh id here would log an id
+    that never reaches the server.
+    """
+    for name, value in (headers or {}).items():
+        if (
+            name.lower() == "x-dashscope-client-request-id"
+            and isinstance(value, str)
+            and value
+        ):
+            return value
+    return _ident.client_request_id()
+
+
+def _read_capped_error_body(response: httpx.Response, cap: int) -> None:
+    """Buffer an error body for parsing, never more than ``cap`` bytes."""
+    body = bytearray()
+    for chunk in response.iter_bytes():
+        body.extend(chunk)
+        if len(body) > cap:
+            raise DashScopeError(
+                "Response is too large",
+                code="INVALID_RESPONSE",
+            )
+    response.read()
+
+
+async def _aread_capped_error_body(
+    response: httpx.Response,
+    cap: int,
+) -> None:
+    """Async twin of :func:`_read_capped_error_body`."""
+    body = bytearray()
+    async for chunk in response.aiter_bytes():
+        body.extend(chunk)
+        if len(body) > cap:
+            raise DashScopeError(
+                "Response is too large",
+                code="INVALID_RESPONSE",
+            )
+    await response.aread()
 
 
 def _with_extra_body(
@@ -301,7 +360,7 @@ class SyncTransport:
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
@@ -369,7 +428,7 @@ class SyncTransport:
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
@@ -378,7 +437,7 @@ class SyncTransport:
         options: Optional[RequestOptions] = None,
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _ident.client_request_id()
+        client_request_id = _client_request_id(headers)
         max_retries = resolve_max_retries(self._max_retries, options)
         params = merge_query(params, options)
         json = _with_extra_body(
@@ -392,33 +451,36 @@ class SyncTransport:
         for attempt in range(max_retries + 1):
             response = None
             try:
-                response = self._client.send(
-                    self._client.build_request(
-                        method,
-                        url,
-                        json=json,
-                        content=content,
-                        data=data,
-                        files=files,
-                        params=params,
-                        headers=_request_headers(
-                            self._default_headers,
-                            _ident.sdk_headers(sdk_module, client_request_id),
-                            headers,
-                            api_key,
-                            workspace,
-                            options,
-                        ),
-                        **_timeout_kwarg(
-                            (
-                                self._request_timeout
-                                if timeout is None
-                                else timeout
-                            ),
+                wire_headers, removed_headers = _headers_for_wire(
+                    _request_headers(
+                        self._default_headers,
+                        _ident.sdk_headers(sdk_module, client_request_id),
+                        headers,
+                        api_key,
+                        workspace,
+                        options,
+                    ),
+                )
+                request = self._client.build_request(
+                    method,
+                    url,
+                    json=json,
+                    content=content,
+                    data=data,
+                    files=files,
+                    params=params,
+                    headers=wire_headers,
+                    **_timeout_kwarg(
+                        (
+                            self._request_timeout
+                            if timeout is None
+                            else timeout
                         ),
                     ),
-                    stream=True,
                 )
+                for name in removed_headers:
+                    request.headers.pop(name, None)
+                response = self._client.send(request, stream=True)
                 try:
                     response.read()
                 finally:
@@ -501,7 +563,7 @@ class SyncTransport:
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
@@ -541,14 +603,24 @@ class SyncTransport:
         path: str,
         *,
         json: Any = None,
+        content: Optional[bytes] = None,
+        data: Optional[Mapping[str, Any]] = None,
+        files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        max_error_body_bytes: Optional[int] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
+        auth: Union[httpx.Auth, None, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         """Open a stream, retrying only before a successful stream exists.
 
@@ -556,12 +628,26 @@ class SyncTransport:
         replay because no event has reached the caller yet. Once a successful
         response is returned, ownership transfers to the caller and the SDK
         never retries or replays stream contents.
+
+        Generator ``content`` is consumed on the first attempt and cannot
+        be replayed across retries -- same caveat as ``request()``; callers
+        needing retry-safe uploads must pass bytes.
+
+        ``max_error_body_bytes`` caps how much of a >=400 error body is
+        buffered before error mapping; exceeding it raises an
+        ``INVALID_RESPONSE`` error instead of reading without bound.
+        ``follow_redirects`` / ``auth`` are per-send overrides for callers
+        that must defeat an injected pool's defaults; the default
+        ``USE_CLIENT_DEFAULT`` keeps the pool's behavior unchanged.
         """
         if not _dev_mock_requested():
             return self._open_stream_impl(
                 method,
                 path,
                 json=json,
+                content=content,
+                data=data,
+                files=files,
                 params=params,
                 headers=headers,
                 base_url=base_url,
@@ -570,12 +656,18 @@ class SyncTransport:
                 workspace=workspace,
                 sdk_module=sdk_module,
                 options=options,
+                max_error_body_bytes=max_error_body_bytes,
+                follow_redirects=follow_redirects,
+                auth=auth,
             )
         real = functools.partial(
             self._open_stream_impl,
             method,
             path,
             json=json,
+            content=content,
+            data=data,
+            files=files,
             params=params,
             headers=headers,
             base_url=base_url,
@@ -584,6 +676,9 @@ class SyncTransport:
             workspace=workspace,
             sdk_module=sdk_module,
             options=options,
+            max_error_body_bytes=max_error_body_bytes,
+            follow_redirects=follow_redirects,
+            auth=auth,
         )
         from dashscope import devkit
 
@@ -591,6 +686,9 @@ class SyncTransport:
             method=method,
             path=path,
             json_body=json,
+            content=content,
+            data=data,
+            files=files,
             params=params,
             headers=headers,
             base_url=base_url or self._base_url,
@@ -604,46 +702,73 @@ class SyncTransport:
         path: str,
         *,
         json: Any = None,
+        content: Optional[bytes] = None,
+        data: Optional[Mapping[str, Any]] = None,
+        files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        max_error_body_bytes: Optional[int] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
+        auth: Union[httpx.Auth, None, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _ident.client_request_id()
+        client_request_id = _client_request_id(headers)
         max_retries = resolve_max_retries(self._max_retries, options)
         params = merge_query(params, options)
-        json = _with_extra_body(json, options, method, path)
+        json = _with_extra_body(
+            json,
+            options,
+            method,
+            path,
+            has_other_body=any(x is not None for x in (content, data, files)),
+        )
         timeout = resolve_timeout(timeout, options)
         for attempt in range(max_retries + 1):
             try:
-                response = self._client.send(
-                    self._client.build_request(
-                        method,
-                        url,
-                        json=json,
-                        params=params,
-                        headers=_request_headers(
-                            self._default_headers,
-                            _ident.sdk_headers(sdk_module, client_request_id),
-                            headers,
-                            api_key,
-                            workspace,
-                            options,
-                        ),
-                        **_timeout_kwarg(
-                            (
-                                self._request_timeout
-                                if timeout is None
-                                else timeout
-                            ),
+                wire_headers, removed_headers = _headers_for_wire(
+                    _request_headers(
+                        self._default_headers,
+                        _ident.sdk_headers(sdk_module, client_request_id),
+                        headers,
+                        api_key,
+                        workspace,
+                        options,
+                    ),
+                )
+                request = self._client.build_request(
+                    method,
+                    url,
+                    json=json,
+                    content=content,
+                    data=data,
+                    files=files,
+                    params=params,
+                    headers=wire_headers,
+                    **_timeout_kwarg(
+                        (
+                            self._request_timeout
+                            if timeout is None
+                            else timeout
                         ),
                     ),
+                )
+                for name in removed_headers:
+                    request.headers.pop(name, None)
+                response = self._client.send(
+                    request,
                     stream=True,
+                    follow_redirects=follow_redirects,
+                    auth=auth,
                 )
             except httpx.TransportError as exc:
                 if attempt >= max_retries:
@@ -673,10 +798,17 @@ class SyncTransport:
                     request_id_from_headers(response.headers) or "unknown"
                 )
                 try:
-                    response.read()
-                except httpx.TransportError:
+                    if max_error_body_bytes is None:
+                        response.read()
+                    else:
+                        _read_capped_error_body(
+                            response,
+                            max_error_body_bytes,
+                        )
+                except (httpx.TransportError, DashScopeError):
                     # The response was never exposed to the caller; a broken
-                    # retryable error body does not make replay unsafe.
+                    # or oversized retryable error body does not make replay
+                    # unsafe.
                     pass
                 finally:
                     response.close()
@@ -696,7 +828,13 @@ class SyncTransport:
 
             if response.status_code >= 400:
                 try:
-                    response.read()
+                    if max_error_body_bytes is None:
+                        response.read()
+                    else:
+                        _read_capped_error_body(
+                            response,
+                            max_error_body_bytes,
+                        )
                     check_response(response)
                 except httpx.TransportError as exc:
                     request_id = request_id_from_headers(response.headers)
@@ -777,7 +915,7 @@ class AsyncTransport:
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
@@ -845,7 +983,7 @@ class AsyncTransport:
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
@@ -854,7 +992,7 @@ class AsyncTransport:
         options: Optional[RequestOptions] = None,
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _ident.client_request_id()
+        client_request_id = _client_request_id(headers)
         max_retries = resolve_max_retries(self._max_retries, options)
         params = merge_query(params, options)
         json = _with_extra_body(
@@ -868,33 +1006,36 @@ class AsyncTransport:
         for attempt in range(max_retries + 1):
             response = None
             try:
-                response = await self._client.send(
-                    self._client.build_request(
-                        method,
-                        url,
-                        json=json,
-                        content=content,
-                        data=data,
-                        files=files,
-                        params=params,
-                        headers=_request_headers(
-                            self._default_headers,
-                            _ident.sdk_headers(sdk_module, client_request_id),
-                            headers,
-                            api_key,
-                            workspace,
-                            options,
-                        ),
-                        **_timeout_kwarg(
-                            (
-                                self._request_timeout
-                                if timeout is None
-                                else timeout
-                            ),
+                wire_headers, removed_headers = _headers_for_wire(
+                    _request_headers(
+                        self._default_headers,
+                        _ident.sdk_headers(sdk_module, client_request_id),
+                        headers,
+                        api_key,
+                        workspace,
+                        options,
+                    ),
+                )
+                request = self._client.build_request(
+                    method,
+                    url,
+                    json=json,
+                    content=content,
+                    data=data,
+                    files=files,
+                    params=params,
+                    headers=wire_headers,
+                    **_timeout_kwarg(
+                        (
+                            self._request_timeout
+                            if timeout is None
+                            else timeout
                         ),
                     ),
-                    stream=True,
                 )
+                for name in removed_headers:
+                    request.headers.pop(name, None)
+                response = await self._client.send(request, stream=True)
                 try:
                     await response.aread()
                 finally:
@@ -977,7 +1118,7 @@ class AsyncTransport:
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
@@ -1011,14 +1152,24 @@ class AsyncTransport:
         path: str,
         *,
         json: Any = None,
+        content: Optional[bytes] = None,
+        data: Optional[Mapping[str, Any]] = None,
+        files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        max_error_body_bytes: Optional[int] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
+        auth: Union[httpx.Auth, None, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         """Async twin of :meth:`SyncTransport.open_stream`."""
         if not _dev_mock_requested():
@@ -1026,6 +1177,9 @@ class AsyncTransport:
                 method,
                 path,
                 json=json,
+                content=content,
+                data=data,
+                files=files,
                 params=params,
                 headers=headers,
                 base_url=base_url,
@@ -1034,12 +1188,18 @@ class AsyncTransport:
                 workspace=workspace,
                 sdk_module=sdk_module,
                 options=options,
+                max_error_body_bytes=max_error_body_bytes,
+                follow_redirects=follow_redirects,
+                auth=auth,
             )
         real = functools.partial(
             self._aopen_stream_impl,
             method,
             path,
             json=json,
+            content=content,
+            data=data,
+            files=files,
             params=params,
             headers=headers,
             base_url=base_url,
@@ -1048,6 +1208,9 @@ class AsyncTransport:
             workspace=workspace,
             sdk_module=sdk_module,
             options=options,
+            max_error_body_bytes=max_error_body_bytes,
+            follow_redirects=follow_redirects,
+            auth=auth,
         )
         from dashscope import devkit
 
@@ -1055,6 +1218,9 @@ class AsyncTransport:
             method=method,
             path=path,
             json_body=json,
+            content=content,
+            data=data,
+            files=files,
             params=params,
             headers=headers,
             base_url=base_url or self._base_url,
@@ -1068,28 +1234,40 @@ class AsyncTransport:
         path: str,
         *,
         json: Any = None,
+        content: Optional[bytes] = None,
+        data: Optional[Mapping[str, Any]] = None,
+        files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
-        headers: Optional[Mapping[str, str]] = None,
+        headers: Optional[Mapping[str, Optional[str]]] = None,
         base_url: Optional[str] = None,
         timeout: Union[float, httpx.Timeout, None] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        max_error_body_bytes: Optional[int] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
+        auth: Union[httpx.Auth, None, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _ident.client_request_id()
+        client_request_id = _client_request_id(headers)
         max_retries = resolve_max_retries(self._max_retries, options)
         params = merge_query(params, options)
-        json = _with_extra_body(json, options, method, path)
+        json = _with_extra_body(
+            json,
+            options,
+            method,
+            path,
+            has_other_body=any(x is not None for x in (content, data, files)),
+        )
         timeout = resolve_timeout(timeout, options)
         for attempt in range(max_retries + 1):
-            request = self._client.build_request(
-                method,
-                url,
-                json=json,
-                params=params,
-                headers=_request_headers(
+            wire_headers, removed_headers = _headers_for_wire(
+                _request_headers(
                     self._default_headers,
                     _ident.sdk_headers(sdk_module, client_request_id),
                     headers,
@@ -1097,12 +1275,29 @@ class AsyncTransport:
                     workspace,
                     options,
                 ),
+            )
+            request = self._client.build_request(
+                method,
+                url,
+                json=json,
+                content=content,
+                data=data,
+                files=files,
+                params=params,
+                headers=wire_headers,
                 **_timeout_kwarg(
                     self._request_timeout if timeout is None else timeout,
                 ),
             )
+            for name in removed_headers:
+                request.headers.pop(name, None)
             try:
-                response = await self._client.send(request, stream=True)
+                response = await self._client.send(
+                    request,
+                    stream=True,
+                    follow_redirects=follow_redirects,
+                    auth=auth,
+                )
             except httpx.TransportError as exc:
                 if attempt >= max_retries:
                     raise _map_transport_error(
@@ -1131,8 +1326,14 @@ class AsyncTransport:
                     request_id_from_headers(response.headers) or "unknown"
                 )
                 try:
-                    await response.aread()
-                except httpx.TransportError:
+                    if max_error_body_bytes is None:
+                        await response.aread()
+                    else:
+                        await _aread_capped_error_body(
+                            response,
+                            max_error_body_bytes,
+                        )
+                except (httpx.TransportError, DashScopeError):
                     pass
                 finally:
                     await response.aclose()
@@ -1152,7 +1353,13 @@ class AsyncTransport:
 
             if response.status_code >= 400:
                 try:
-                    await response.aread()
+                    if max_error_body_bytes is None:
+                        await response.aread()
+                    else:
+                        await _aread_capped_error_body(
+                            response,
+                            max_error_body_bytes,
+                        )
                     check_response(response)
                 except httpx.TransportError as exc:
                     request_id = request_id_from_headers(response.headers)

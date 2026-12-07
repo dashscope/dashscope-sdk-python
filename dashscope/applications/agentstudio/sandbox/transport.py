@@ -15,6 +15,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from dashscope._shared._sdk_ident import get_sdk_headers
+from dashscope.errors import (
+    APIConnectionError,
+    APITimeoutError,
+    DashScopeError,
+)
+from dashscope.transport import AsyncTransport as SDKAsyncTransport
+from dashscope.transport import SyncTransport as SDKSyncTransport
 
 from .exceptions import SandboxAPIError
 from ._validation import http_url, positive
@@ -100,7 +107,7 @@ class _Base:
             self._subscriptions.clear()
             return result
 
-    def _request(self, method, path, *, headers=None, timeout=None, **kwargs):
+    def _prepare(self, path, *, headers=None, timeout=None):
         if self._closed:
             raise ValueError("Sandbox client is closed")
         if not path.startswith("/") or path.startswith("//"):
@@ -113,22 +120,23 @@ class _Base:
             "x-dashscope-client-request-id",
             str(uuid.uuid4()),
         )
-        request = self._client.build_request(
-            method,
-            self.base_url + path,
-            headers=configured,
-            timeout=self.timeout if timeout is None else timeout,
-            **kwargs,
-        )
         # 资源归属由网关根据域名和Bearer解析；不带调用方HTTP池的空间选择头。
-        for name in ("X-DashScope-WorkSpace", "X-DashScope-Workspace-Id"):
-            request.headers.pop(name, None)
-        return request
+        # None 值由 SDK 2.0 transport 在 build 后剥离（含池默认头）。
+        configured["X-DashScope-WorkSpace"] = None
+        configured["X-DashScope-Workspace-Id"] = None
+        request_id = configured["x-dashscope-client-request-id"]
+        resolved = httpx.Timeout(
+            self.timeout if timeout is None else timeout,
+        )
+        return path, configured, resolved, request_id
 
-    def _transport_error(self, request, error):
-        uncertain = request.method not in ("GET", "HEAD", "OPTIONS")
+    def _transport_error(self, method, request_id, error):
+        uncertain = method not in ("GET", "HEAD", "OPTIONS")
         code = "OUTCOME_UNKNOWN" if uncertain else "REQUEST_FAILED"
-        if isinstance(error, httpx.TimeoutException) and not uncertain:
+        if (
+            isinstance(error, (APITimeoutError, httpx.TimeoutException))
+            and not uncertain
+        ):
             code = "REQUEST_TIMEOUT"
         return SandboxAPIError(
             (
@@ -137,11 +145,18 @@ class _Base:
                 else "Sandbox request failed"
             ),
             code=code,
-            request_id=request.headers.get("x-dashscope-client-request-id"),
+            request_id=request_id,
             outcome_unknown=uncertain,
         )
 
-    def _checked(self, response, payload, agent=False):
+    def _checked(
+        self,
+        status_code,
+        headers,
+        payload,
+        agent=False,
+        fallback_request_id=None,
+    ):
         obj = payload if isinstance(payload, dict) else {}
         error = obj.get("error")
         error = error if isinstance(error, dict) else obj
@@ -152,20 +167,21 @@ class _Base:
         request_id = (
             obj.get("request_id")
             or obj.get("requestId")
-            or response.headers.get("x-request-id")
-            or response.headers.get("x-acs-request-id")
+            or headers.get("x-request-id")
+            or headers.get("x-acs-request-id")
+            or fallback_request_id
         )
-        if not response.is_success or business_error:
+        if not 200 <= status_code < 300 or business_error:
             message = str(
                 error.get("message")
                 or error.get("errorMsg")
-                or f"Platform HTTP {response.status_code}",
+                or f"Platform HTTP {status_code}",
             )
             message = message.replace(self.api_key, "<redacted>")[:8192]
             raise SandboxAPIError(
                 message,
                 code=str(error.get("code") or "HTTP_ERROR"),
-                status_code=response.status_code,
+                status_code=status_code,
                 request_id=request_id,
             )
         if agent:
@@ -177,6 +193,36 @@ class _Base:
                 )
             return obj["data"]
         return payload
+
+    def _translate(self, exc, method, request_id, agent=False):
+        """Rebuild a SandboxAPIError from a core-transport DashScopeError."""
+        if isinstance(exc, (APITimeoutError, APIConnectionError)):
+            return self._transport_error(method, request_id, exc)
+        status_code = getattr(exc, "status_code", None)
+        if status_code is not None:
+            # DashScopeError 存有原始响应 headers（error_from_status 传入），
+            # 保留 x-request-id / x-acs-request-id 回退链。
+            self._checked(
+                status_code,
+                getattr(exc, "headers", None) or {},
+                getattr(exc, "body", None),
+                agent,
+                fallback_request_id=(
+                    getattr(exc, "request_id", None) or request_id
+                ),
+            )
+        if getattr(exc, "code", None) == "INVALID_RESPONSE":
+            # 核心 transport 的错误体超限：保留旧实现的语义壳。
+            return SandboxAPIError(
+                getattr(exc, "message", None) or str(exc),
+                code="INVALID_RESPONSE",
+                request_id=request_id,
+            )
+        return SandboxAPIError(
+            str(exc).replace(self.api_key, "<redacted>")[:8192],
+            code="REQUEST_FAILED",
+            request_id=request_id,
+        )
 
     @staticmethod
     def _signed_request(url, content, headers, timeout):
@@ -223,11 +269,17 @@ class Transport(_Base):
         http_client: Optional[httpx.Client] = None,
     ):
         super().__init__(base_url, api_key, timeout, poll_interval)
-        self._owns_client = http_client is None
-        self._client = http_client or httpx.Client(
-            timeout=self.timeout,
-            follow_redirects=False,
+        # HTTP 机制归 SDK 2.0；max_retries=0 保留 sandbox 绝不自动重试的语义。
+        self._transport = SDKSyncTransport(
+            base_url=self.base_url,
+            api_key=self.api_key,
+            workspace=None,
+            user_agent=None,
+            timeout=httpx.Timeout(self.timeout),
+            max_retries=0,
+            http_client=http_client,
         )
+        self._client = self._transport.http_client
 
     def _read(self, response):
         content = bytearray()
@@ -253,29 +305,39 @@ class Transport(_Base):
         timeout=None,
         agent=False,
     ):
-        request = self._request(
-            method,
+        path, hdrs, tmo, request_id = self._prepare(
             path,
-            json=json,
-            params=params,
-            content=content,
-            files=files,
             headers=headers,
             timeout=timeout,
         )
         try:
-            response = self._client.send(
-                request,
-                stream=True,
+            response = self._transport.open_stream(
+                method,
+                path,
+                json=json,
+                params=params,
+                content=content,
+                files=files,
+                headers=hdrs,
+                timeout=tmo,
+                sdk_module="agentstudio",
+                max_error_body_bytes=_MAX_JSON,
                 follow_redirects=False,
                 auth=None,
             )
-            try:
-                return self._checked(response, self._read(response), agent)
-            finally:
-                response.close()
+        except DashScopeError as exc:
+            raise self._translate(exc, method, request_id, agent) from None
+        try:
+            return self._checked(
+                response.status_code,
+                response.headers,
+                self._read(response),
+                agent,
+            )
         except httpx.TransportError as error:
-            raise self._transport_error(request, error) from None
+            raise self._transport_error(method, request_id, error) from None
+        finally:
+            response.close()
 
     @contextmanager
     def stream(
@@ -288,29 +350,39 @@ class Transport(_Base):
         params=None,
         json=None,
     ):
-        request = self._request(
-            method,
+        path, hdrs, tmo, request_id = self._prepare(
             path,
             headers=headers,
             timeout=timeout,
-            params=params,
-            json=json,
         )
         try:
-            response = self._client.send(
-                request,
-                stream=True,
+            response = self._transport.open_stream(
+                method,
+                path,
+                json=json,
+                params=params,
+                headers=hdrs,
+                timeout=tmo,
+                sdk_module="agentstudio",
+                max_error_body_bytes=_MAX_JSON,
                 follow_redirects=False,
                 auth=None,
             )
-            try:
-                if not response.is_success:
-                    self._checked(response, self._read(response))
-                yield response
-            finally:
-                response.close()
+        except DashScopeError as exc:
+            raise self._translate(exc, method, request_id) from None
+        try:
+            # open_stream 只对 >=400 抛异常；3xx 仍需按失败处理。
+            if not response.is_success:
+                self._checked(
+                    response.status_code,
+                    response.headers,
+                    self._read(response),
+                )
+            yield response
         except httpx.TransportError as error:
-            raise self._transport_error(request, error) from None
+            raise self._transport_error(method, request_id, error) from None
+        finally:
+            response.close()
 
     def put_signed(self, url, source, *, headers=None, timeout=None):
         with Path(source).open("rb") as content:
@@ -357,8 +429,8 @@ class Transport(_Base):
                         first_error = error
         finally:
             self._closed = True
-            if self._owns_client:
-                self._client.close()
+            # SDK transport 只关闭自己拥有的池；注入池不关。
+            self._transport.close()
         if first_error is not None:
             raise first_error
 
@@ -373,11 +445,17 @@ class AsyncTransport(_Base):
         http_client: Optional[httpx.AsyncClient] = None,
     ):
         super().__init__(base_url, api_key, timeout, poll_interval)
-        self._owns_client = http_client is None
-        self._client = http_client or httpx.AsyncClient(
-            timeout=self.timeout,
-            follow_redirects=False,
+        # HTTP 机制归 SDK 2.0；max_retries=0 保留 sandbox 绝不自动重试的语义。
+        self._transport = SDKAsyncTransport(
+            base_url=self.base_url,
+            api_key=self.api_key,
+            workspace=None,
+            user_agent=None,
+            timeout=httpx.Timeout(self.timeout),
+            max_retries=0,
+            http_client=http_client,
         )
+        self._client = self._transport.http_client
 
     async def _read(self, response):
         content = bytearray()
@@ -403,33 +481,39 @@ class AsyncTransport(_Base):
         timeout=None,
         agent=False,
     ):
-        request = self._request(
-            method,
+        path, hdrs, tmo, request_id = self._prepare(
             path,
-            json=json,
-            params=params,
-            content=content,
-            files=files,
             headers=headers,
             timeout=timeout,
         )
         try:
-            response = await self._client.send(
-                request,
-                stream=True,
+            response = await self._transport.open_stream(
+                method,
+                path,
+                json=json,
+                params=params,
+                content=content,
+                files=files,
+                headers=hdrs,
+                timeout=tmo,
+                sdk_module="agentstudio",
+                max_error_body_bytes=_MAX_JSON,
                 follow_redirects=False,
                 auth=None,
             )
-            try:
-                return self._checked(
-                    response,
-                    await self._read(response),
-                    agent,
-                )
-            finally:
-                await response.aclose()
+        except DashScopeError as exc:
+            raise self._translate(exc, method, request_id, agent) from None
+        try:
+            return self._checked(
+                response.status_code,
+                response.headers,
+                await self._read(response),
+                agent,
+            )
         except httpx.TransportError as error:
-            raise self._transport_error(request, error) from None
+            raise self._transport_error(method, request_id, error) from None
+        finally:
+            await response.aclose()
 
     @asynccontextmanager
     async def stream(
@@ -442,29 +526,39 @@ class AsyncTransport(_Base):
         params=None,
         json=None,
     ):
-        request = self._request(
-            method,
+        path, hdrs, tmo, request_id = self._prepare(
             path,
             headers=headers,
             timeout=timeout,
-            params=params,
-            json=json,
         )
         try:
-            response = await self._client.send(
-                request,
-                stream=True,
+            response = await self._transport.open_stream(
+                method,
+                path,
+                json=json,
+                params=params,
+                headers=hdrs,
+                timeout=tmo,
+                sdk_module="agentstudio",
+                max_error_body_bytes=_MAX_JSON,
                 follow_redirects=False,
                 auth=None,
             )
-            try:
-                if not response.is_success:
-                    self._checked(response, await self._read(response))
-                yield response
-            finally:
-                await response.aclose()
+        except DashScopeError as exc:
+            raise self._translate(exc, method, request_id) from None
+        try:
+            # open_stream 只对 >=400 抛异常；3xx 仍需按失败处理。
+            if not response.is_success:
+                self._checked(
+                    response.status_code,
+                    response.headers,
+                    await self._read(response),
+                )
+            yield response
         except httpx.TransportError as error:
-            raise self._transport_error(request, error) from None
+            raise self._transport_error(method, request_id, error) from None
+        finally:
+            await response.aclose()
 
     async def put_signed(self, url, source, *, headers=None, timeout=None):
         with Path(source).open("rb") as content:
@@ -519,7 +613,7 @@ class AsyncTransport(_Base):
                         first_error = error
         finally:
             self._closed = True
-            if self._owns_client:
-                await self._client.aclose()
+            # SDK transport 只关闭自己拥有的池；注入池不关。
+            await self._transport.aclose()
         if first_error is not None:
             raise first_error
