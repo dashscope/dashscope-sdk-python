@@ -211,7 +211,9 @@ def _read_capped_error_body(response: httpx.Response, cap: int) -> None:
     # iter_bytes() already consumed the stream; calling read() here would
     # re-iterate it and raise httpx.StreamConsumed on a live (non-buffered)
     # response. Assign the buffered bytes the same way read() does, so
-    # downstream .json()/.text error parsing sees the body.
+    # downstream .json()/.text error parsing sees the body. httpx offers
+    # no public setter for this, so the private attribute is the only seam.
+    # pylint: disable-next=protected-access
     response._content = bytes(body)
 
 
@@ -240,6 +242,7 @@ async def _aread_capped_error_body(
                 code="INVALID_RESPONSE",
             )
     # See _read_capped_error_body: aread() would re-consume the stream.
+    # pylint: disable-next=protected-access
     response._content = bytes(body)
 
 
