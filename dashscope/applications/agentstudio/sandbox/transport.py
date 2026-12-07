@@ -42,7 +42,8 @@ _SUFFIXES = (
 
 def resolve_base_url(value: str) -> str:
     base = http_url(value)
-    # 主 SDK 的 AgentStudio 挂载会追加此后缀；仅去掉一次，保留代理基础路径。
+    # The main SDK's AgentStudio mount appends this suffix;
+    # strip it once to keep the proxy base path.
     if base.endswith("/agentstudio"):
         base = base[: -len("/agentstudio")]
     for suffix in _SUFFIXES:
@@ -101,7 +102,8 @@ class _Base:
         with self._lock:
             if self._closed or self._closing:
                 return None
-            # 预览清理仍需发出释放请求，资源关闭完成后再关闭HTTP池。
+            # Preview cleanup must still send release requests;
+            # close the HTTP pool only after resources are released.
             self._closing = True
             result = tuple(self._subscriptions)
             self._subscriptions.clear()
@@ -120,8 +122,10 @@ class _Base:
             "x-dashscope-client-request-id",
             str(uuid.uuid4()),
         )
-        # 资源归属由网关根据域名和Bearer解析；不带调用方HTTP池的空间选择头。
-        # None 值由 SDK 2.0 transport 在 build 后剥离（含池默认头）。
+        # The gateway resolves ownership from the host and Bearer token;
+        # drop the caller pool's workspace-selection headers.
+        # None values are stripped by the SDK 2.0 transport after build
+        # (including pool default headers).
         configured["X-DashScope-WorkSpace"] = None
         configured["X-DashScope-Workspace-Id"] = None
         request_id = configured["x-dashscope-client-request-id"]
@@ -200,8 +204,9 @@ class _Base:
             return self._transport_error(method, request_id, exc)
         status_code = getattr(exc, "status_code", None)
         if status_code is not None:
-            # DashScopeError 存有原始响应 headers（error_from_status 传入），
-            # 保留 x-request-id / x-acs-request-id 回退链。
+            # DashScopeError keeps the original response headers
+            # (passed in by error_from_status),
+            # preserving the x-request-id / x-acs-request-id fallback chain.
             self._checked(
                 status_code,
                 getattr(exc, "headers", None) or {},
@@ -212,7 +217,8 @@ class _Base:
                 ),
             )
         if getattr(exc, "code", None) == "INVALID_RESPONSE":
-            # 核心 transport 的错误体超限：保留旧实现的语义壳。
+            # Core transport capped the error body: preserve the
+            # old implementation's semantic shell.
             return SandboxAPIError(
                 getattr(exc, "message", None) or str(exc),
                 code="INVALID_RESPONSE",
@@ -269,7 +275,8 @@ class Transport(_Base):
         http_client: Optional[httpx.Client] = None,
     ):
         super().__init__(base_url, api_key, timeout, poll_interval)
-        # HTTP 机制归 SDK 2.0；max_retries=0 保留 sandbox 绝不自动重试的语义。
+        # HTTP mechanics come from SDK 2.0; max_retries=0 keeps
+        # sandbox's never-auto-retry semantics.
         self._transport = SDKSyncTransport(
             base_url=self.base_url,
             api_key=self.api_key,
@@ -371,7 +378,7 @@ class Transport(_Base):
         except DashScopeError as exc:
             raise self._translate(exc, method, request_id) from None
         try:
-            # open_stream 只对 >=400 抛异常；3xx 仍需按失败处理。
+            # open_stream only raises for >=400; 3xx must still be handled as failures.
             if not response.is_success:
                 self._checked(
                     response.status_code,
@@ -429,7 +436,7 @@ class Transport(_Base):
                         first_error = error
         finally:
             self._closed = True
-            # SDK transport 只关闭自己拥有的池；注入池不关。
+            # The SDK transport closes only pools it owns; injected pools are left open.
             self._transport.close()
         if first_error is not None:
             raise first_error
@@ -445,7 +452,8 @@ class AsyncTransport(_Base):
         http_client: Optional[httpx.AsyncClient] = None,
     ):
         super().__init__(base_url, api_key, timeout, poll_interval)
-        # HTTP 机制归 SDK 2.0；max_retries=0 保留 sandbox 绝不自动重试的语义。
+        # HTTP mechanics come from SDK 2.0; max_retries=0 keeps
+        # sandbox's never-auto-retry semantics.
         self._transport = SDKAsyncTransport(
             base_url=self.base_url,
             api_key=self.api_key,
@@ -547,7 +555,7 @@ class AsyncTransport(_Base):
         except DashScopeError as exc:
             raise self._translate(exc, method, request_id) from None
         try:
-            # open_stream 只对 >=400 抛异常；3xx 仍需按失败处理。
+            # open_stream only raises for >=400; 3xx must still be handled as failures.
             if not response.is_success:
                 self._checked(
                     response.status_code,
@@ -613,7 +621,7 @@ class AsyncTransport(_Base):
                         first_error = error
         finally:
             self._closed = True
-            # SDK transport 只关闭自己拥有的池；注入池不关。
+            # The SDK transport closes only pools it owns; injected pools are left open.
             await self._transport.aclose()
         if first_error is not None:
             raise first_error

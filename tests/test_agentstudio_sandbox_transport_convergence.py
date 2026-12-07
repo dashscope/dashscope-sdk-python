@@ -92,7 +92,8 @@ def test_http_error_translation_redacts_api_key():
     assert "platform-key" not in str(error.value)
     assert "<redacted>" in str(error.value)
     assert error.value.code == "boom"
-    # 服务器明确返回了状态码 = 结果已知；outcome_unknown 仅属于传输层失败。
+    # An explicit server status means the outcome is known;
+    # outcome_unknown applies only to transport failures.
     assert error.value.outcome_unknown is False
 
 
@@ -155,7 +156,7 @@ def test_oversized_error_body_is_capped():
         transport.close()
     assert error.value.code == "INVALID_RESPONSE"
     assert "too large" in str(error.value)
-    # 错误体也受 8MB 限额约束，绝不缓冲整个 32MB。
+    # Error bodies obey the 8MB cap too; never buffer the full 32MB.
     assert stream.read_bytes < 32 * 1024 * 1024
 
 
@@ -196,7 +197,7 @@ def test_injected_pool_redirects_never_replay_post():
         with pytest.raises(SandboxAPIError):
             transport.request("POST", PATH, json={})
         transport.close()
-    # 非幂等 POST 绝不跟随重定向重放；3xx 按失败处理。
+    # Non-idempotent POSTs are never replayed through redirects; 3xx counts as failure.
     assert calls == [BASE + PATH]
 
 
@@ -246,7 +247,7 @@ def test_core_log_reuses_caller_request_id(caplog):
         with caplog.at_level("DEBUG", logger="dashscope"):
             transport.request("GET", PATH)
         transport.close()
-    # 核心日志里的 client_request_id 必须是实际上线的那个。
+    # The client_request_id in core logs must match the one actually on the wire.
     assert wire["id"]
     assert any(wire["id"] in message for message in caplog.messages)
 

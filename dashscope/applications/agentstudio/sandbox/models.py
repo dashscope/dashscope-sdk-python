@@ -52,7 +52,8 @@ class Record(BaseModel):
         return self.model_dump(mode="json", by_alias=True, exclude_none=True)
 
     def __repr__(self) -> str:
-        # 默认文本表示只展示资源标识和状态，连接凭据需由调用方显式读取。
+        # Default repr shows only resource identity and status;
+        # callers must read connection credentials explicitly.
         values = []
         for key in ("id", "status", "state"):
             value = getattr(self, key, None)
@@ -244,7 +245,8 @@ class TemplateCreateRequest(Input):
     def serialize_template_model(self, model):
         if model is None:
             return None
-        # 模板沿用管控台字段；托管 Agent 的 model_config 协议保持不变。
+        # Templates keep the console fields; the hosted Agent's
+        # model_config protocol stays unchanged.
         values = {
             "modelName": model.model_id,
             "baseUrl": model.base_url,
@@ -438,7 +440,8 @@ class TemplateInfo(Record):
     @field_validator("env_config", "mounts", "builds", mode="before")
     @classmethod
     def optional_collections(cls, value, info):
-        # 管控台历史模板可能返回 null，读取时与未配置的空集合保持一致。
+        # Legacy console templates may return null; treat it
+        # like unset fields with empty collections.
         if value is None:
             return {} if info.field_name == "env_config" else []
         return value
