@@ -160,6 +160,80 @@ def test_open_stream_error_body_under_cap_keeps_status_error():
     assert error.value.code == "boom"
 
 
+class _ErrorBodyStream(httpx.SyncByteStream):
+    """Small JSON error body delivered as a live stream, not prebuffered."""
+
+    def __iter__(self):
+        yield b'{"code": "InvalidParameter", '
+        yield b'"message": "bad input", "request_id": "rid-123"}'
+
+
+class _AsyncErrorBodyStream(httpx.AsyncByteStream):
+    """Async twin of :class:`_ErrorBodyStream`."""
+
+    async def __aiter__(self):
+        yield b'{"code": "InvalidParameter", '
+        yield b'"message": "bad input", "request_id": "rid-123"}'
+
+
+def test_open_stream_streamed_error_body_under_cap_maps_status_error():
+    # 真实网络的错误体是流式到达的（无预缓冲 _content），
+    # 封顶读取后不得二次读流而抛 httpx.StreamConsumed。
+    def handler(request):
+        return httpx.Response(
+            400,
+            stream=_ErrorBodyStream(),
+            headers={"x-request-id": "rid-123"},
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+            max_retries=0,
+        )
+        with pytest.raises(DashScopeError) as error:
+            transport.open_stream(
+                "POST",
+                "/x",
+                json={},
+                max_error_body_bytes=8 * 1024 * 1024,
+            )
+    assert error.value.status_code == 400
+    assert error.value.code == "InvalidParameter"
+    assert error.value.request_id == "rid-123"
+
+
+async def test_async_open_stream_streamed_error_body_under_cap_maps_status_error():
+    def handler(request):
+        return httpx.Response(
+            400,
+            stream=_AsyncErrorBodyStream(),
+            headers={"x-request-id": "rid-123"},
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+    ) as pool:
+        transport = AsyncTransport(
+            base_url="https://gw.test",
+            api_key="k",
+            http_client=pool,
+            max_retries=0,
+        )
+        with pytest.raises(DashScopeError) as error:
+            await transport.open_stream(
+                "POST",
+                "/x",
+                json={},
+                max_error_body_bytes=8 * 1024 * 1024,
+            )
+    assert error.value.status_code == 400
+    assert error.value.code == "InvalidParameter"
+    assert error.value.request_id == "rid-123"
+
+
 async def test_async_open_stream_error_body_cap_stops_reading():
     stream = _AsyncCountingStream()
 

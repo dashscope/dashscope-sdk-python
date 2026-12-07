@@ -208,7 +208,11 @@ def _read_capped_error_body(response: httpx.Response, cap: int) -> None:
                 "Response is too large",
                 code="INVALID_RESPONSE",
             )
-    response.read()
+    # iter_bytes() already consumed the stream; calling read() here would
+    # re-iterate it and raise httpx.StreamConsumed on a live (non-buffered)
+    # response. Assign the buffered bytes the same way read() does, so
+    # downstream .json()/.text error parsing sees the body.
+    response._content = bytes(body)
 
 
 def _read_error_body(
@@ -235,7 +239,8 @@ async def _aread_capped_error_body(
                 "Response is too large",
                 code="INVALID_RESPONSE",
             )
-    await response.aread()
+    # See _read_capped_error_body: aread() would re-consume the stream.
+    response._content = bytes(body)
 
 
 async def _aread_error_body(
