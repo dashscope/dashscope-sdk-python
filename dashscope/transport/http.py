@@ -179,7 +179,9 @@ def _headers_for_wire(headers: Mapping[str, Any]) -> Tuple[dict, list]:
     return present, removed
 
 
-def _client_request_id(headers: Optional[Mapping[str, Any]]) -> str:
+def _client_request_id(
+    headers: Optional[Mapping[str, Any]],
+) -> Optional[str]:
     """Reuse a caller-provided request id so logs match the wire.
 
     A caller that sets ``x-dashscope-client-request-id`` itself wins over
@@ -209,6 +211,17 @@ def _read_capped_error_body(response: httpx.Response, cap: int) -> None:
     response.read()
 
 
+def _read_error_body(
+    response: httpx.Response,
+    cap: Optional[int],
+) -> None:
+    """Buffer an error body, capped only when the caller opted in."""
+    if cap is None:
+        response.read()
+    else:
+        _read_capped_error_body(response, cap)
+
+
 async def _aread_capped_error_body(
     response: httpx.Response,
     cap: int,
@@ -223,6 +236,17 @@ async def _aread_capped_error_body(
                 code="INVALID_RESPONSE",
             )
     await response.aread()
+
+
+async def _aread_error_body(
+    response: httpx.Response,
+    cap: Optional[int],
+) -> None:
+    """Async twin of :func:`_read_error_body`."""
+    if cap is None:
+        await response.aread()
+    else:
+        await _aread_capped_error_body(response, cap)
 
 
 def _with_extra_body(
@@ -798,13 +822,7 @@ class SyncTransport:
                     request_id_from_headers(response.headers) or "unknown"
                 )
                 try:
-                    if max_error_body_bytes is None:
-                        response.read()
-                    else:
-                        _read_capped_error_body(
-                            response,
-                            max_error_body_bytes,
-                        )
+                    _read_error_body(response, max_error_body_bytes)
                 except (httpx.TransportError, DashScopeError):
                     # The response was never exposed to the caller; a broken
                     # or oversized retryable error body does not make replay
@@ -828,13 +846,7 @@ class SyncTransport:
 
             if response.status_code >= 400:
                 try:
-                    if max_error_body_bytes is None:
-                        response.read()
-                    else:
-                        _read_capped_error_body(
-                            response,
-                            max_error_body_bytes,
-                        )
+                    _read_error_body(response, max_error_body_bytes)
                     check_response(response)
                 except httpx.TransportError as exc:
                     request_id = request_id_from_headers(response.headers)
@@ -1326,13 +1338,7 @@ class AsyncTransport:
                     request_id_from_headers(response.headers) or "unknown"
                 )
                 try:
-                    if max_error_body_bytes is None:
-                        await response.aread()
-                    else:
-                        await _aread_capped_error_body(
-                            response,
-                            max_error_body_bytes,
-                        )
+                    await _aread_error_body(response, max_error_body_bytes)
                 except (httpx.TransportError, DashScopeError):
                     pass
                 finally:
@@ -1353,13 +1359,7 @@ class AsyncTransport:
 
             if response.status_code >= 400:
                 try:
-                    if max_error_body_bytes is None:
-                        await response.aread()
-                    else:
-                        await _aread_capped_error_body(
-                            response,
-                            max_error_body_bytes,
-                        )
+                    await _aread_error_body(response, max_error_body_bytes)
                     check_response(response)
                 except httpx.TransportError as exc:
                     request_id = request_id_from_headers(response.headers)
