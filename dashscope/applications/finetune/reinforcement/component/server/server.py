@@ -56,9 +56,9 @@ except ImportError as _server_dep_err:
         "Install it with: pip install 'dashscope[agentic-rl]'",
     ) from _server_dep_err
 
+from ...common.constants import LOG_LEVEL
 from ...common.log import logger
 from ...common.utils import (
-    LOG_LEVEL,
     deep_mask,
     get_fc_request_id,
     get_business_summary,

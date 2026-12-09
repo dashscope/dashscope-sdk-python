@@ -250,9 +250,15 @@ class TestAgenticRLUtils:
             set_api_key(None)
             assert os.environ["DASHSCOPE_API_KEY"] == "env_key_456"
 
-    def test_set_api_key_missing(self):
+    def test_set_api_key_missing(self, tmp_path):
         """Test handling of missing API key."""
-        with patch("os.environ", {}):
+        with patch(
+            "os.environ",
+            {
+                "DASHSCOPE_CONFIG": str(tmp_path / "config.toml"),
+                "DASHSCOPE_API_KEY_FILE_PATH": str(tmp_path / "key"),
+            },
+        ):
             with pytest.raises(ConfigurationError):
                 set_api_key(None)
 

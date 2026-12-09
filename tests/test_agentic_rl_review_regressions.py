@@ -21,6 +21,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from dashscope import Client
 from dashscope.applications.finetune.agentic_rl import AgenticRL
 from dashscope.applications.finetune.reinforcement import (
     AbstractRewardProcessor,
@@ -79,8 +80,13 @@ def _restore_api_key_env():
 
 
 class TestCredentialResolution:
-    def test_resolve_fc_api_key_precedence(self, monkeypatch):
-        """explicit > FC_API_KEY > DASHSCOPE_API_KEY > '' (call-time)."""
+    def test_resolve_fc_api_key_precedence(self, monkeypatch, tmp_path):
+        """Explicit key then FC_API_KEY, then the standard DashScope chain."""
+        monkeypatch.setenv("DASHSCOPE_CONFIG", str(tmp_path / "config.toml"))
+        monkeypatch.setenv(
+            "DASHSCOPE_API_KEY_FILE_PATH",
+            str(tmp_path / "key"),
+        )
         monkeypatch.setenv("DASHSCOPE_API_KEY", "env-dash")
         monkeypatch.setenv("FC_API_KEY", "env-fc")
 
@@ -92,6 +98,38 @@ class TestCredentialResolution:
 
         monkeypatch.delenv("DASHSCOPE_API_KEY")
         assert resolve_fc_api_key(None) == ""
+
+    @pytest.mark.parametrize("source", ["config", "key_file"])
+    async def test_submission_and_fc_share_sdk_credential_fallback(
+        self,
+        monkeypatch,
+        tmp_path,
+        source,
+    ):
+        config = tmp_path / "config.toml"
+        key_file = tmp_path / "key"
+        monkeypatch.setenv("DASHSCOPE_CONFIG", str(config))
+        monkeypatch.setenv("DASHSCOPE_API_KEY_FILE_PATH", str(key_file))
+        monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
+        monkeypatch.delenv("FC_API_KEY", raising=False)
+        if source == "config":
+            config.write_text('api_key = "sk-configured"\n', encoding="utf-8")
+        else:
+            key_file.write_text("sk-configured\n", encoding="utf-8")
+
+        with Client(base_url="https://example.test/api/v1") as client:
+            assert client.config.api_key == "sk-configured"
+        rl = AgenticRL()
+        rl.tuning = MagicMock()
+        rl.tuning.register_functions = AsyncMock(
+            return_value=([], [], [], [], [], []),
+        )
+        await rl.register_functions()
+        passed_key = rl.tuning.register_functions.await_args.kwargs["api_key"]
+
+        assert rl._resolve_api_key() == "sk-configured"
+        assert resolve_fc_api_key(passed_key) == "sk-configured"
+        assert "DASHSCOPE_API_KEY" not in os.environ
 
     def test_resolve_api_key_precedence(self, monkeypatch):
         monkeypatch.setenv("DASHSCOPE_API_KEY", "env-dash")
