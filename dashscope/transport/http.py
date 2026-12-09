@@ -413,6 +413,9 @@ class SyncTransport:
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         if not _dev_mock_requested():
             return self._request_impl(
@@ -430,6 +433,7 @@ class SyncTransport:
                 workspace=workspace,
                 sdk_module=sdk_module,
                 options=options,
+                follow_redirects=follow_redirects,
             )
         real = functools.partial(
             self._request_impl,
@@ -447,6 +451,7 @@ class SyncTransport:
             workspace=workspace,
             sdk_module=sdk_module,
             options=options,
+            follow_redirects=follow_redirects,
         )
         from dashscope import devkit
 
@@ -481,6 +486,9 @@ class SyncTransport:
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
         wire_headers, removed_headers = _headers_for_wire(
@@ -531,7 +539,11 @@ class SyncTransport:
                 client_request_id = request.headers.get(
                     _ident.CLIENT_REQUEST_ID_HEADER,
                 )
-                response = self._client.send(request, stream=True)
+                response = self._client.send(
+                    request,
+                    stream=True,
+                    follow_redirects=follow_redirects,
+                )
                 try:
                     response.read()
                 finally:
@@ -965,6 +977,9 @@ class AsyncTransport:
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         if not _dev_mock_requested():
             return await self._arequest_impl(
@@ -982,6 +997,7 @@ class AsyncTransport:
                 workspace=workspace,
                 sdk_module=sdk_module,
                 options=options,
+                follow_redirects=follow_redirects,
             )
         real = functools.partial(
             self._arequest_impl,
@@ -999,6 +1015,7 @@ class AsyncTransport:
             workspace=workspace,
             sdk_module=sdk_module,
             options=options,
+            follow_redirects=follow_redirects,
         )
         from dashscope import devkit
 
@@ -1033,6 +1050,9 @@ class AsyncTransport:
         workspace: Optional[str] = None,
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
         wire_headers, removed_headers = _headers_for_wire(
@@ -1083,7 +1103,11 @@ class AsyncTransport:
                 client_request_id = request.headers.get(
                     _ident.CLIENT_REQUEST_ID_HEADER,
                 )
-                response = await self._client.send(request, stream=True)
+                response = await self._client.send(
+                    request,
+                    stream=True,
+                    follow_redirects=follow_redirects,
+                )
                 try:
                     await response.aread()
                 finally:

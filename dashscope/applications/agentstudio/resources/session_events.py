@@ -37,7 +37,7 @@ from dashscope.applications.agentstudio.types.params import (
     SessionEventSendParams,
 )
 from dashscope.applications.agentstudio.constants import (
-    AGENTSTUDIO_DEFAULT_TIMEOUT,
+    MessageRole,
     BlockType,
     SessionStatus,
     SSEEventType,
@@ -55,9 +55,24 @@ def _terminal_status(event: Any) -> bool:
     """True when a ``session_status`` event reports that the run is over."""
     if getattr(event, "type", None) != SSEEventType.SESSION_STATUS:
         return False
-    block = event.content[0] if event.content else None
-    data = getattr(block, "data", None) or {}
-    return data.get("session_status") in _TERMINAL_STATUSES
+    for block in event.content or []:
+        data = getattr(block, "data", None)
+        if (
+            isinstance(data, Mapping)
+            and data.get("session_status") in _TERMINAL_STATUSES
+        ):
+            return True
+    return False
+
+
+def _assistant_text(event: Any) -> Iterator[str]:
+    if (
+        event.type == SSEEventType.MESSAGE
+        and event.role == MessageRole.ASSISTANT
+    ):
+        for block in event.content or []:
+            if getattr(block, "type", None) == BlockType.TEXT and block.text:
+                yield block.text
 
 
 class SessionEvents:
@@ -157,7 +172,7 @@ class SessionEvents:
             extra_headers={"Accept": "text/event-stream"},
             params=params,
             stream=True,
-            timeout=timeout or AGENTSTUDIO_DEFAULT_TIMEOUT,
+            timeout=timeout,
         )
         return _TypedEventStream(
             self._client._event_stream_cls(
@@ -227,14 +242,9 @@ class _TypedEventStream:
         ``terminated`` status.
         """
         for event in self:
-            if getattr(event, "type", None) == SSEEventType.MESSAGE:
-                for block in event.content or []:
-                    if getattr(block, "type", None) == BlockType.TEXT:
-                        text = getattr(block, "text", "")
-                        if text:
-                            yield text
-            elif _terminal_status(event):
+            if _terminal_status(event):
                 return
+            yield from _assistant_text(event)
 
     @property
     def text_deltas(self):
@@ -348,7 +358,7 @@ class AsyncSessionEvents:
             extra_headers={"Accept": "text/event-stream"},
             params=params,
             stream=True,
-            timeout=timeout or AGENTSTUDIO_DEFAULT_TIMEOUT,
+            timeout=timeout,
         )
         return _AioTypedEventStream(
             self._client._event_stream_cls(
@@ -389,17 +399,10 @@ class _AioTypedEventStream:
 
     async def _text_stream(self):
         async for event in self:
-            if getattr(event, "type", None) == SSEEventType.MESSAGE:
-                for block in event.content or []:
-                    if getattr(block, "type", None) == BlockType.TEXT:
-                        text = getattr(block, "text", "")
-                        if text:
-                            yield text
-            elif getattr(event, "type", None) == SSEEventType.SESSION_STATUS:
-                block = event.content[0] if event.content else None
-                d = getattr(block, "data", None) or {}
-                if d.get("session_status") in _TERMINAL_STATUSES:
-                    return
+            if _terminal_status(event):
+                return
+            for text in _assistant_text(event):
+                yield text
 
     @property
     def text_deltas(self):

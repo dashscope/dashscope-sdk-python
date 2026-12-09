@@ -18,6 +18,11 @@ from typing import (
     Union,
 )
 
+import httpx
+
+from dashscope.applications.agentstudio.streaming import (
+    raise_stream_read_error,
+)
 from dashscope.applications.agentstudio.pagination import (
     AsyncCursorPage,
     CursorPage,
@@ -241,6 +246,12 @@ class Files:
         try:
             resp.read()
             return FileContent(resp.content)
+        except httpx.TransportError as exc:
+            raise_stream_read_error(
+                exc,
+                self._client.transport.exceptions,
+                resp.headers.get("x-request-id"),
+            )
         finally:
             resp.close()
 
@@ -370,6 +381,12 @@ class AsyncFiles:
         try:
             await resp.aread()
             return FileContent(resp.content)
+        except httpx.TransportError as exc:
+            raise_stream_read_error(
+                exc,
+                self._client.transport.exceptions,
+                resp.headers.get("x-request-id"),
+            )
         finally:
             await resp.aclose()
 
