@@ -752,6 +752,28 @@ def test_local_close_wakes_a_native_blocked_receive(resource):
         local.close()
 
 
+def _fill_until_send_blocks(sock):
+    # socketpair() on Windows is emulated over TCP loopback, whose receive
+    # window autotunes upward even when the peer never reads; a tiny
+    # SO_SNDBUF/SO_RCVBUF set after connect cannot reliably create
+    # backpressure there. Empirically fill the pipe until a send times out
+    # so the next send is guaranteed to block on every platform.
+    sock.settimeout(0.25)
+    chunk = b"x" * 65536
+    blocked = False
+    try:
+        for _ in range(1024):
+            sock.send(chunk)
+    except socket.timeout:
+        blocked = True
+    finally:
+        sock.settimeout(None)
+    if not blocked:
+        raise AssertionError(
+            "socket pair never filled; backpressure not formed",
+        )
+
+
 def test_local_close_wakes_a_native_blocked_send(resource):
     entered, closed = threading.Event(), threading.Event()
     failures = []
@@ -763,6 +785,7 @@ def test_local_close_wakes_a_native_blocked_send(resource):
 
     local, peer = socket.socketpair()
     local.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
+    _fill_until_send_blocks(local)
     ws = ObservedSocket()
     ws.sock, ws.connected = local, True
     session = resource.connect(
@@ -797,7 +820,12 @@ def test_local_close_wakes_a_native_blocked_send(resource):
                     ),
                 ),
             )
-        assert failures
+        # Winsock closesocket() may wake a blocked send with either an
+        # error or a normal completion, so on Windows the send may finish
+        # instead of raising; close must still not hang and must release
+        # the socket either way.
+        if sys.platform != "win32":
+            assert failures
         expected = (
             APIConnectionError
             if resource is resource._client.audio.live
@@ -808,6 +836,72 @@ def test_local_close_wakes_a_native_blocked_send(resource):
     finally:
         peer.close()
         sender.join(3)
+        if closer.ident is not None:
+            closer.join(3)
+        session.close()
+        local.close()
+
+
+@pytest.mark.parametrize("ack_close", [False, True], ids=["deadline", "ack"])
+def test_close_silences_a_socket_error_waking_the_reader(
+    resource,
+    ack_close,
+    monkeypatch,
+):
+    # Windows wakes a blocked recv with a socket error instead of EOF;
+    # once close() has detached the socket, that error is the shutdown
+    # echo and must not surface to the caller.
+    if ack_close:
+        # The ACK must drive socket cleanup rather than the deadline timer.
+        monkeypatch.setattr(
+            "dashscope.resources.audio._ws_session._CLOSE_TIMEOUT",
+            10,
+        )
+    entered, release = threading.Event(), threading.Event()
+    results, failures = [], []
+
+    class InterruptedSocket(WebSocket):
+        def recv(self):
+            entered.set()
+            assert release.wait(5)
+            raise ConnectionAbortedError("close interrupt")
+
+    local, peer = socket.socketpair()
+    ws, remote = InterruptedSocket(), WebSocket()
+    ws.sock, ws.connected = local, True
+    remote.sock, remote.connected = peer, True
+    peer.settimeout(2)
+    session = resource.connect(
+        model="route",
+        connector=lambda u, h: ws,
+    ).connect()
+
+    def receive():
+        try:
+            results.append(session.recv_event())
+        except BaseException as exc:
+            failures.append(exc)
+
+    receiver = threading.Thread(target=receive, daemon=True)
+    closer = threading.Thread(target=session.close, daemon=True)
+    receiver.start()
+    try:
+        assert entered.wait(2)
+        closer.start()
+        assert remote.recv_frame().opcode == 8
+        if ack_close:
+            remote.send_close()
+        closer.join(3)
+        assert not closer.is_alive()
+        release.set()
+        receiver.join(2)
+        assert not receiver.is_alive()
+        assert failures == []
+        assert results == [None]
+    finally:
+        release.set()
+        remote.shutdown()
+        receiver.join(3)
         if closer.ident is not None:
             closer.join(3)
         session.close()

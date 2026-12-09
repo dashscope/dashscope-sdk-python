@@ -27,6 +27,7 @@ class Usage:
         resp = self._client.transport.request(
             "POST",
             _PATH_USAGE_SUMMARY,
+            read_only=True,
             json=dict(params),
         )
         return resp.data
@@ -40,6 +41,7 @@ class Usage:
         resp = self._client.transport.request(
             "POST",
             _PATH_USAGE_TREND,
+            read_only=True,
             json=dict(params),
         )
         return resp.data
@@ -55,6 +57,7 @@ class AsyncUsage:
         resp = await self._client.transport.request(
             "POST",
             _PATH_USAGE_SUMMARY,
+            read_only=True,
             json=dict(params),
         )
         return resp.data
@@ -63,6 +66,7 @@ class AsyncUsage:
         resp = await self._client.transport.request(
             "POST",
             _PATH_USAGE_TREND,
+            read_only=True,
             json=dict(params),
         )
         return resp.data

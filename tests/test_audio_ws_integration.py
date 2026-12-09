@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 import queue
+import sys
 import threading
 from concurrent.futures import Future
 from contextlib import contextmanager
@@ -1332,7 +1333,15 @@ def test_livetranslate_response_done_does_not_replace_finish_ack(
                 match="before session.finished",
             ):
                 list(realtime.events())
-            assert realtime.last_message["type"] == "response.done"
+            if disconnect == "tcp-abort" and sys.platform == "win32":
+                # Windows discards bytes buffered when the RST lands, so
+                # the trailing response.done may never reach the client.
+                assert realtime.last_message["type"] in {
+                    "response.created",
+                    "response.done",
+                }
+            else:
+                assert realtime.last_message["type"] == "response.done"
 
 
 @pytest.mark.parametrize("task", ["asr", "tts"])
@@ -1432,12 +1441,16 @@ def test_realtime_faults_during_active_response(
     expected_error,
 ):
     created = {"type": "response.created", "response": {"id": "r-active"}}
+    created_read = Future()
 
     async def scenario(ws, request):
         await ws.send_json(created)
         if failure == "invalid-json":
             await ws.send_str("{broken")
         elif failure == "tcp-abort":
+            # A TCP abort can discard unread data, especially on Windows.
+            # Wait for the client to enter the active-response state first.
+            await _wait_for_return(created_read)
             request.transport.abort()
 
     with local_ws_server(scenario) as server:
@@ -1447,6 +1460,7 @@ def test_realtime_faults_during_active_response(
             timeout=0.5,
         ) as session:
             assert session.recv_event() == created
+            created_read.set_result(None)
             with pytest.raises(expected_error):
                 session.recv_event()
 
@@ -1547,8 +1561,25 @@ def test_shared_audio_tasks_route_output_and_isolate_failures(
                 asr_events = asr.events()
                 tts_audio = tts.audio_chunks()
                 try:
-                    assert next(asr_events)["payload"] == partial
-                    assert next(tts_audio) == b"output-audio"
+                    # Windows drops bytes buffered at RST arrival, so the
+                    # pre-abort output may never surface and a stream can
+                    # die at first next() instead of at the terminal drain.
+                    rst_may_drop = (
+                        failure == "tcp-abort" and sys.platform == "win32"
+                    )
+                    terminated = set()
+                    try:
+                        assert next(asr_events)["payload"] == partial
+                    except APIConnectionError:
+                        if not rst_may_drop:
+                            raise
+                        terminated.add(asr_events)
+                    try:
+                        assert next(tts_audio) == b"output-audio"
+                    except APIConnectionError:
+                        if not rst_may_drop:
+                            raise
+                        terminated.add(tts_audio)
                     if failure in {"close-frame", "tcp-abort", "invalid-json"}:
                         expected = (
                             json.JSONDecodeError
@@ -1556,6 +1587,10 @@ def test_shared_audio_tasks_route_output_and_isolate_failures(
                             else APIConnectionError
                         )
                         for stream in (asr_events, tts_audio):
+                            # A generator that raised at next() is already
+                            # closed; its terminal error was observed above.
+                            if stream in terminated:
+                                continue
                             with pytest.raises(expected):
                                 list(stream)
                         assert connection.closed

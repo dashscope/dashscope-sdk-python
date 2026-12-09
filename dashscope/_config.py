@@ -743,6 +743,27 @@ def _pick(
     return default
 
 
+def _resolve_api_key(
+    api_key: Optional[str] = None,
+    *,
+    file_cfg: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
+    """Resolve just credentials, without validating unrelated endpoints."""
+    key = _pick(
+        api_key,
+        settings.get_explicit("api_key"),
+        os.environ.get(_API_KEY_ENV),
+        None,
+        None,
+    )
+    if key is not None:
+        return key
+    if file_cfg is None:
+        file_cfg = _load_config_file(default_config_path())
+    key = file_cfg.get("api_key")
+    return key if key is not None else _api_key_from_file()
+
+
 def resolve_config(
     *,
     api_key: Optional[str] = None,
@@ -911,13 +932,7 @@ def resolve_config(
         )
 
     return Config(
-        api_key=_pick(
-            api_key,
-            settings.get_explicit("api_key"),
-            os.environ.get(_API_KEY_ENV),
-            file_cfg.get("api_key"),
-            _api_key_from_file(),
-        ),
+        api_key=_resolve_api_key(api_key, file_cfg=file_cfg),
         base_url=resolved_base_url,
         workspace=resolved_workspace,
         protocol=resolved_protocol,

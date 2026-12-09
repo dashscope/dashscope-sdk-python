@@ -93,6 +93,7 @@ FROZEN_PAGES = {"legacy.md"}
 # __all__ or be listed here; --check fails on unclassified ones.
 INTERNAL_MODULES = {
     "dashscope.applications.finetune",
+    "dashscope.applications.agentstudio.sandbox.transport",
     "dashscope.applications.finetune.reinforcement.component.func_decorator",
     "dashscope.applications.finetune.reinforcement.component.func_manager",
     "dashscope.resources",

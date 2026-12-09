@@ -21,3 +21,5 @@ The example injects an `httpx.MockTransport` into `Client(http_client=...)`. It 
 | Control the response for a single test client | `httpx.MockTransport` | Your handler supplies the response; no SDK-wide switch. |
 
 The dev mock switch is process-wide. Reset it with `disable_dev_mock()` in `finally` when enabling it from code. It does not intercept WebSocket audio. Before sharing a fixture, review it for secrets or sensitive content; the redactor does not alter raw SSE or binary payloads. See the [devkit reference](../reference/devkit.md) for fixture and redaction details.
+
+Sandbox signed uploads (`template_files.prepare_upload` and `upload_content`) are disabled in all DevKit mock modes. This keeps signed URLs out of fixtures and prevents offline replay from sending a real PUT. Use an injected `httpx.MockTransport` to test this workflow.

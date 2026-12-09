@@ -349,18 +349,21 @@ class TestSafety:
             load_raw(config)
         assert "invalid TOML" in info.value.message
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
     def test_restrict_permissions(self, config):
         set_value("api_key", "sk-1", path=config)
         restrict_permissions(config)
         mode = stat.S_IMODE(os.stat(config).st_mode)
         assert mode == 0o600
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
     def test_file_mode_is_preserved_across_rewrites(self, config):
         config.write_text('api_key = "sk-1"\n', encoding="utf-8")
         os.chmod(config, 0o600)
         set_value("api_key", "sk-2", path=config)
         assert stat.S_IMODE(os.stat(config).st_mode) == 0o600
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
     def test_a_new_file_is_owner_only_under_a_permissive_umask(
         self,
         config,
@@ -370,6 +373,7 @@ class TestSafety:
         set_value("api_key", "sk-secret", path=config)
         assert stat.S_IMODE(os.stat(config).st_mode) == 0o600
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
     def test_the_temp_file_already_holds_the_secret_at_0600(
         self,
         config,
@@ -388,6 +392,7 @@ class TestSafety:
         set_value("api_key", "sk-secret", path=config)
         assert modes == [0o600]
 
+    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
     def test_group_and_other_bits_are_dropped_on_rewrite(
         self,
         config,

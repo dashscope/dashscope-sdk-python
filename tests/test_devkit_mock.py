@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 
 import httpx
 import pytest
@@ -294,6 +295,7 @@ def test_dev_mock_miss_is_a_dashscope_error():
 # --- record hardening -----------------------------------------------------
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
 def test_record_fixture_is_owner_only(tmp_path):
     fix = tmp_path / "mock.jsonl"
     dashscope.enable_dev_mock("record", str(fix))

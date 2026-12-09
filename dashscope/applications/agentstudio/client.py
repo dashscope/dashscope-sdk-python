@@ -68,7 +68,6 @@ from dashscope.applications.agentstudio.resources.webhook_endpoints import (
 )
 from dashscope.applications.agentstudio.constants import (
     AGENTSTUDIO_BASE_URL_TEMPLATE,
-    AGENTSTUDIO_DEFAULT_REGION,
     AGENTSTUDIO_DEFAULT_TIMEOUT,
     AGENTSTUDIO_MAX_RETRIES,
 )
@@ -124,14 +123,14 @@ def _resolve_base_url(
     if env_url:
         return env_url
     # Build from workspace + region
-    ws = workspace or os.environ.get("DASHSCOPE_WORKSPACE")
+    ws = workspace or settings.workspace
     if not ws:
         raise ValueError(
             "workspace is required when base_url is not provided "
             "(pass workspace='ws_xxx' or set DASHSCOPE_WORKSPACE env var "
             "or use base_url=... to override)",
         )
-    rgn = region or AGENTSTUDIO_DEFAULT_REGION
+    rgn = region or settings.region
     # Both are interpolated into the host below; unvalidated values such as
     # "a@evil.com/#" would move the effective host off *.maas.aliyuncs.com
     # while the transport still sends Authorization: Bearer <api_key>.
@@ -149,6 +148,14 @@ def _user_agent(base_url: str) -> str:
     except Exception:
         __version__ = "0.0.0"
     return f"dashscope-agentstudio-python/{__version__} (+{base_url})"
+
+
+def _sandbox_timeout(value) -> float:
+    if isinstance(value, httpx.Timeout):
+        value = value.read
+    elif isinstance(value, tuple):
+        value = value[1]
+    return 30.0 if value is None else float(value)
 
 
 class Client:
@@ -192,7 +199,7 @@ class Client:
         _transport_cls: Any = SyncTransport,
         _event_stream_cls: Any = EventStream,
     ) -> None:
-        resolved_workspace = workspace or os.environ.get("DASHSCOPE_WORKSPACE")
+        resolved_workspace = workspace or settings.workspace
         resolved_base = _resolve_base_url(
             base_url,
             resolved_workspace,
@@ -205,7 +212,9 @@ class Client:
             workspace=resolved_workspace,
             uid=uid or os.environ.get("DASHSCOPE_UID"),
             user_agent=_user_agent(resolved_base),
-            timeout=timeout or AGENTSTUDIO_DEFAULT_TIMEOUT,
+            timeout=AGENTSTUDIO_DEFAULT_TIMEOUT
+            if timeout is None
+            else timeout,
             max_retries=max_retries,
             http_client=http_client,
             exceptions_module=_exceptions_module,
@@ -223,9 +232,30 @@ class Client:
         self.webhook_endpoints = WebhookEndpoints(self)
         self.security = Security(self)
         self.usage = Usage(self)
+        self._sandbox = None
+
+    @property
+    def sandbox(self):
+        """Sandbox lifecycle and Harness Agent APIs, mounted on first use."""
+        if self._sandbox is None:
+            from .sandbox import SandboxClient
+
+            self._sandbox = SandboxClient(
+                base_url=self.transport.base_url,
+                api_key=self.transport.api_key,
+                timeout=_sandbox_timeout(self.transport.timeout),
+                # Share the parent HTTP pool without transferring ownership.
+                # pylint: disable-next=protected-access
+                http_client=self.transport._client,
+            )
+        return self._sandbox
 
     def close(self) -> None:
-        self.transport.close()
+        try:
+            if self._sandbox is not None:
+                self._sandbox.close()
+        finally:
+            self.transport.close()
 
     def __enter__(self) -> "Client":
         return self
@@ -253,7 +283,7 @@ class AsyncClient:
             model=ModelConfig(id="qwen-max", max_tokens=4096),
         )
         session = await client.sessions.create(agent=agent.id)
-        async with client.sessions.events.stream(session.id) as stream:
+        async with await client.sessions.events.stream(session.id) as stream:
             async for event in stream:
                 print(event.type)
     """
@@ -276,7 +306,7 @@ class AsyncClient:
         _transport_cls: Any = AsyncTransport,
         _event_stream_cls: Any = AsyncEventStream,
     ) -> None:
-        resolved_workspace = workspace or os.environ.get("DASHSCOPE_WORKSPACE")
+        resolved_workspace = workspace or settings.workspace
         resolved_base = _resolve_base_url(
             base_url,
             resolved_workspace,
@@ -289,7 +319,9 @@ class AsyncClient:
             workspace=resolved_workspace,
             uid=uid or os.environ.get("DASHSCOPE_UID"),
             user_agent=_user_agent(resolved_base),
-            timeout=timeout or AGENTSTUDIO_DEFAULT_TIMEOUT,
+            timeout=AGENTSTUDIO_DEFAULT_TIMEOUT
+            if timeout is None
+            else timeout,
             max_retries=max_retries,
             http_client=http_client,
             exceptions_module=_exceptions_module,
@@ -307,9 +339,30 @@ class AsyncClient:
         self.webhook_endpoints = AsyncWebhookEndpoints(self)
         self.security = AsyncSecurity(self)
         self.usage = AsyncUsage(self)
+        self._sandbox = None
+
+    @property
+    def sandbox(self):
+        """Asynchronous Sandbox sub-client, sharing this client's HTTP pool."""
+        if self._sandbox is None:
+            from .sandbox import AsyncSandboxClient
+
+            self._sandbox = AsyncSandboxClient(
+                base_url=self.transport.base_url,
+                api_key=self.transport.api_key,
+                timeout=_sandbox_timeout(self.transport.timeout),
+                # Share the parent HTTP pool without transferring ownership.
+                # pylint: disable-next=protected-access
+                http_client=self.transport._client,
+            )
+        return self._sandbox
 
     async def aclose(self) -> None:
-        await self.transport.aclose()
+        try:
+            if self._sandbox is not None:
+                await self._sandbox.aclose()
+        finally:
+            await self.transport.aclose()
 
     async def __aenter__(self) -> "AsyncClient":
         return self

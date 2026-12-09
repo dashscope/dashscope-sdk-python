@@ -56,6 +56,8 @@ class TestReadTextArg:
 
     def test_at_file_expands_home(self, monkeypatch, tmp_path):
         monkeypatch.setenv("HOME", str(tmp_path))
+        # Windows expanduser() reads USERPROFILE and ignores HOME.
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
         (tmp_path / "p.txt").write_text("home file", encoding="utf-8")
         assert read_text_arg("@~/p.txt", option_name="--prompt") == "home file"
 

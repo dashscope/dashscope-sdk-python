@@ -8,6 +8,7 @@ this module only holds construction and configuration.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Union
 
@@ -64,6 +65,12 @@ def _agentstudio_base_url(config: Config) -> Optional[str]:
     A configured main service root ends at ``/api/v1``; AgentStudio is mounted
     below it at ``/agentstudio``.
     """
+    # A dedicated management endpoint is more specific than a generic
+    # inference base_url. Let AgentStudio resolve its environment override.
+    if os.environ.get("DASHSCOPE_AGENTSTUDIO_URL") or os.environ.get(
+        "AGENTSTUDIO_URL",
+    ):
+        return None
     if config.configured_base_url is None:
         return None
     base = config.configured_base_url.rstrip("/")
@@ -174,11 +181,9 @@ class Client:
     def agentstudio(self):
         """Lazily mounted AgentStudio sub-SDK (design doc M3 3.8).
 
-        AgentStudio raises ``dashscope.errors`` natively. It ships its
-        own transport rather than riding this client's, so its requests
-        keep the unmarked module tag (``agentstudio``) instead of the v2
-        ``2`` marker -- the backend already reports on that tag, and
-        changing it would split the server-side statistics.
+        AgentStudio uses the SDK transport and borrows the parent's httpx
+        pool. Its protocol adapter preserves the historical ``agentstudio``
+        telemetry tag and raises ``dashscope.errors``.
         """
         if self._agentstudio is None:
             # pylint: disable=import-outside-toplevel
@@ -186,9 +191,6 @@ class Client:
                 Client as AgentStudioClient,
             )
 
-            # agentstudio resolves its own base_url from workspace +
-            # region (the v2 base_url does not propagate: the agentstudio
-            # path differs), so forward both.
             self._agentstudio = AgentStudioClient(
                 api_key=self._config.api_key,
                 workspace=self._config.workspace,
@@ -289,10 +291,12 @@ class Client:
         )
 
     def close(self) -> None:
-        self._transport.close()
-        if self._agentstudio is not None:
-            self._agentstudio.close()
-            self._agentstudio = None
+        try:
+            if self._agentstudio is not None:
+                self._agentstudio.close()
+                self._agentstudio = None
+        finally:
+            self._transport.close()
 
     def ws_connection(
         self,
@@ -450,8 +454,6 @@ class AsyncClient:
                 AsyncClient as AsClient,
             )
 
-            # See Client.agentstudio: agentstudio builds its own base_url
-            # from workspace + region, so forward both.
             self._agentstudio = AsClient(
                 api_key=self._config.api_key,
                 workspace=self._config.workspace,
@@ -548,10 +550,12 @@ class AsyncClient:
         )
 
     async def aclose(self) -> None:
-        await self._transport.aclose()
-        if self._agentstudio is not None:
-            await self._agentstudio.aclose()
-            self._agentstudio = None
+        try:
+            if self._agentstudio is not None:
+                await self._agentstudio.aclose()
+                self._agentstudio = None
+        finally:
+            await self._transport.aclose()
 
     async def __aenter__(self) -> "AsyncClient":
         return self
