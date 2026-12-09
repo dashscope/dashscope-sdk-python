@@ -334,3 +334,102 @@ async def test_async_open_stream_send_overrides_defeat_pool_defaults():
         finally:
             await resp.aclose()
     assert calls == ["https://gw.test/x"]
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("buffered", [False, True], ids=["stream", "bytes"])
+async def test_retries_only_replayable_content(use_async, buffered):
+    seen = []
+
+    def handle(req):
+        seen.append(req.content)
+        return httpx.Response(
+            503 if len(seen) == 1 else 200,
+            headers={"Retry-After": "0"},
+        )
+
+    async def chunks():
+        yield b"payload"
+
+    backend = httpx.MockTransport(handle)
+    if use_async:
+        async with httpx.AsyncClient(transport=backend) as pool:
+            transport = AsyncTransport(
+                base_url="https://gw.test",
+                http_client=pool,
+                max_retries=1,
+            )
+            call = transport.open_stream(
+                "POST",
+                "/upload",
+                content=b"payload" if buffered else chunks(),
+            )
+            if buffered:
+                response = await call
+                await response.aclose()
+            else:
+                with pytest.raises(DashScopeError) as error:
+                    await call
+                assert error.value.status_code == 503
+    else:
+        with httpx.Client(transport=backend) as pool:
+            transport = SyncTransport(
+                base_url="https://gw.test",
+                http_client=pool,
+                max_retries=1,
+            )
+            if buffered:
+                transport.open_stream(
+                    "POST",
+                    "/upload",
+                    content=b"payload",
+                ).close()
+            else:
+                with pytest.raises(DashScopeError) as error:
+                    transport.open_stream(
+                        "POST",
+                        "/upload",
+                        content=iter([b"payload"]),
+                    )
+                assert error.value.status_code == 503
+    assert seen == [b"payload"] * (2 if buffered else 1)
+
+
+@pytest.mark.parametrize("seekable", [False, True])
+def test_multipart_retries_only_rewindable_files(seekable):
+    import io
+
+    class Pipe(io.BytesIO):
+        def seekable(self):
+            return False
+
+        def seek(self, *args):
+            raise io.UnsupportedOperation("not seekable")
+
+    bodies = []
+
+    def handle(req):
+        bodies.append(req.content)
+        return httpx.Response(
+            503 if len(bodies) == 1 else 200,
+            headers={"Retry-After": "0"},
+        )
+
+    source = io.BytesIO if seekable else Pipe
+    with source(b"uploaded-data") as stream, httpx.Client(
+        transport=httpx.MockTransport(handle),
+    ) as pool:
+        transport = SyncTransport(
+            base_url="https://gw.test",
+            http_client=pool,
+            max_retries=1,
+        )
+        files = {"file": ("file.txt", stream)}
+        if seekable:
+            transport.open_stream("POST", "/upload", files=files).close()
+        else:
+            with pytest.raises(DashScopeError) as exc:
+                transport.open_stream("POST", "/upload", files=files)
+            assert exc.value.status_code == 503
+    assert len(bodies) == (2 if seekable else 1)
+    assert all(b"uploaded-data" in body for body in bodies)

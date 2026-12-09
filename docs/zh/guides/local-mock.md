@@ -21,3 +21,5 @@ python examples/02_advanced_engineering/local_mock_debugging.py
 | 仅控制某个测试客户端的响应 | `httpx.MockTransport` | 响应来自自定义 handler，不改 SDK 全局开关。 |
 
 Dev mock 开关影响整个进程；在代码里打开后，可在 `finally` 中调用 `disable_dev_mock()` 恢复。它不会拦截 WebSocket 语音。共享录制文件前检查密钥和敏感内容：脱敏器不会修改原始 SSE 或二进制负载。录制与脱敏细节见[开发工具参考](../reference/devkit.md)。
+
+所有 DevKit Mock 模式都禁用沙箱签名上传（`template_files.prepare_upload` 和 `upload_content`），避免签名 URL 写入录制文件，也避免离线回放发起真实 PUT。测试这条链路时请注入 `httpx.MockTransport`。

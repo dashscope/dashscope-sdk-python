@@ -9,7 +9,7 @@ import functools
 import os
 import sys
 import time
-from typing import Any, Mapping, Optional, Tuple, Union
+from typing import Any, AsyncIterable, Iterable, Mapping, Optional, Union
 
 import httpx
 
@@ -166,36 +166,50 @@ def _request_headers(
     return merged
 
 
-def _headers_for_wire(headers: Mapping[str, Any]) -> Tuple[dict, list]:
-    """Split None-valued removals from headers that go on the wire.
-
-    httpx merges client-default headers into every request and offers no
-    per-request removal, so a None value means "strip this header even
-    if the shared pool carries it": the transport pops it from the built
-    request (case-insensitively) before sending.
-    """
-    present = {k: v for k, v in headers.items() if v is not None}
-    removed = [k for k, v in headers.items() if v is None]
+def _headers_for_wire(
+    defaults: Mapping[str, str],
+    sdk_module: Optional[str],
+    headers: Optional[Mapping[str, Optional[str]]],
+    api_key: Optional[str],
+    workspace: Optional[str],
+    options: Optional[RequestOptions],
+) -> tuple[dict, list]:
+    """Merge once per logical request; removals also apply to pool defaults."""
+    merged = _request_headers(
+        defaults,
+        _ident.sdk_headers(sdk_module, _ident.client_request_id()),
+        headers,
+        api_key,
+        workspace,
+        options,
+    )
+    present = {k: v for k, v in merged.items() if v is not None}
+    removed = [k for k, v in merged.items() if v is None]
     return present, removed
 
 
-def _client_request_id(
-    headers: Optional[Mapping[str, Any]],
-) -> Optional[str]:
-    """Reuse a caller-provided request id so logs match the wire.
-
-    A caller that sets ``x-dashscope-client-request-id`` itself wins over
-    the SDK identity layer; generating a fresh id here would log an id
-    that never reaches the server.
-    """
-    for name, value in (headers or {}).items():
-        if (
-            name.lower() == "x-dashscope-client-request-id"
-            and isinstance(value, str)
-            and value
-        ):
-            return value
-    return _ident.client_request_id()
+def _body_retry_budget(max_retries: int, content: Any, files: Any) -> int:
+    """Never retry a request whose body cannot be sent again in full."""
+    if not max_retries or (
+        content is not None and not isinstance(content, (bytes, str))
+    ):
+        return 0
+    if files is None:
+        return max_retries
+    if isinstance(files, Mapping):
+        parts = files.items()
+    elif isinstance(files, (list, tuple)):
+        parts = files
+    else:
+        return 0  # Do not consume an iterator of parts to inspect it.
+    for _, part in parts:
+        payload = part[1] if isinstance(part, tuple) else part
+        if isinstance(payload, (str, bytes)):
+            continue
+        # httpx rewinds seekable multipart files when rendering each request.
+        if not getattr(payload, "seekable", lambda: False)():
+            return 0
+    return max_retries
 
 
 def _read_capped_error_body(response: httpx.Response, cap: int) -> None:
@@ -388,7 +402,7 @@ class SyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, Iterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -456,7 +470,7 @@ class SyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, Iterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -469,8 +483,19 @@ class SyncTransport:
         options: Optional[RequestOptions] = None,
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _client_request_id(headers)
-        max_retries = resolve_max_retries(self._max_retries, options)
+        wire_headers, removed_headers = _headers_for_wire(
+            self._default_headers,
+            sdk_module,
+            headers,
+            api_key,
+            workspace,
+            options,
+        )
+        max_retries = _body_retry_budget(
+            resolve_max_retries(self._max_retries, options),
+            content,
+            files,
+        )
         params = merge_query(params, options)
         json = _with_extra_body(
             json,
@@ -482,17 +507,8 @@ class SyncTransport:
         timeout = resolve_timeout(timeout, options)
         for attempt in range(max_retries + 1):
             response = None
+            client_request_id = None
             try:
-                wire_headers, removed_headers = _headers_for_wire(
-                    _request_headers(
-                        self._default_headers,
-                        _ident.sdk_headers(sdk_module, client_request_id),
-                        headers,
-                        api_key,
-                        workspace,
-                        options,
-                    ),
-                )
                 request = self._client.build_request(
                     method,
                     url,
@@ -512,6 +528,9 @@ class SyncTransport:
                 )
                 for name in removed_headers:
                     request.headers.pop(name, None)
+                client_request_id = request.headers.get(
+                    _ident.CLIENT_REQUEST_ID_HEADER,
+                )
                 response = self._client.send(request, stream=True)
                 try:
                     response.read()
@@ -591,7 +610,7 @@ class SyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, Iterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -635,7 +654,7 @@ class SyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, Iterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -661,9 +680,8 @@ class SyncTransport:
         response is returned, ownership transfers to the caller and the SDK
         never retries or replays stream contents.
 
-        Generator ``content`` is consumed on the first attempt and cannot
-        be replayed across retries -- same caveat as ``request()``; callers
-        needing retry-safe uploads must pass bytes.
+        A streamed request body or a non-seekable multipart upload is sent
+        only once. Pass bytes to retain automatic retries.
 
         ``max_error_body_bytes`` caps how much of a >=400 error body is
         buffered before error mapping; exceeding it raises an
@@ -734,7 +752,7 @@ class SyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, Iterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -754,8 +772,19 @@ class SyncTransport:
         ),
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _client_request_id(headers)
-        max_retries = resolve_max_retries(self._max_retries, options)
+        wire_headers, removed_headers = _headers_for_wire(
+            self._default_headers,
+            sdk_module,
+            headers,
+            api_key,
+            workspace,
+            options,
+        )
+        max_retries = _body_retry_budget(
+            resolve_max_retries(self._max_retries, options),
+            content,
+            files,
+        )
         params = merge_query(params, options)
         json = _with_extra_body(
             json,
@@ -766,17 +795,8 @@ class SyncTransport:
         )
         timeout = resolve_timeout(timeout, options)
         for attempt in range(max_retries + 1):
+            client_request_id = None
             try:
-                wire_headers, removed_headers = _headers_for_wire(
-                    _request_headers(
-                        self._default_headers,
-                        _ident.sdk_headers(sdk_module, client_request_id),
-                        headers,
-                        api_key,
-                        workspace,
-                        options,
-                    ),
-                )
                 request = self._client.build_request(
                     method,
                     url,
@@ -796,6 +816,9 @@ class SyncTransport:
                 )
                 for name in removed_headers:
                     request.headers.pop(name, None)
+                client_request_id = request.headers.get(
+                    _ident.CLIENT_REQUEST_ID_HEADER,
+                )
                 response = self._client.send(
                     request,
                     stream=True,
@@ -931,7 +954,7 @@ class AsyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, AsyncIterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -999,7 +1022,7 @@ class AsyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, AsyncIterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -1012,8 +1035,19 @@ class AsyncTransport:
         options: Optional[RequestOptions] = None,
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _client_request_id(headers)
-        max_retries = resolve_max_retries(self._max_retries, options)
+        wire_headers, removed_headers = _headers_for_wire(
+            self._default_headers,
+            sdk_module,
+            headers,
+            api_key,
+            workspace,
+            options,
+        )
+        max_retries = _body_retry_budget(
+            resolve_max_retries(self._max_retries, options),
+            content,
+            files,
+        )
         params = merge_query(params, options)
         json = _with_extra_body(
             json,
@@ -1025,17 +1059,8 @@ class AsyncTransport:
         timeout = resolve_timeout(timeout, options)
         for attempt in range(max_retries + 1):
             response = None
+            client_request_id = None
             try:
-                wire_headers, removed_headers = _headers_for_wire(
-                    _request_headers(
-                        self._default_headers,
-                        _ident.sdk_headers(sdk_module, client_request_id),
-                        headers,
-                        api_key,
-                        workspace,
-                        options,
-                    ),
-                )
                 request = self._client.build_request(
                     method,
                     url,
@@ -1055,6 +1080,9 @@ class AsyncTransport:
                 )
                 for name in removed_headers:
                     request.headers.pop(name, None)
+                client_request_id = request.headers.get(
+                    _ident.CLIENT_REQUEST_ID_HEADER,
+                )
                 response = await self._client.send(request, stream=True)
                 try:
                     await response.aread()
@@ -1134,7 +1162,7 @@ class AsyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, AsyncIterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -1172,7 +1200,7 @@ class AsyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, AsyncIterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -1254,7 +1282,7 @@ class AsyncTransport:
         path: str,
         *,
         json: Any = None,
-        content: Optional[bytes] = None,
+        content: Optional[Union[bytes, str, AsyncIterable[bytes]]] = None,
         data: Optional[Mapping[str, Any]] = None,
         files: Any = None,
         params: Optional[Mapping[str, Any]] = None,
@@ -1274,8 +1302,19 @@ class AsyncTransport:
         ),
     ) -> httpx.Response:
         url = _abs_url(base_url or self._base_url, path)
-        client_request_id = _client_request_id(headers)
-        max_retries = resolve_max_retries(self._max_retries, options)
+        wire_headers, removed_headers = _headers_for_wire(
+            self._default_headers,
+            sdk_module,
+            headers,
+            api_key,
+            workspace,
+            options,
+        )
+        max_retries = _body_retry_budget(
+            resolve_max_retries(self._max_retries, options),
+            content,
+            files,
+        )
         params = merge_query(params, options)
         json = _with_extra_body(
             json,
@@ -1286,16 +1325,6 @@ class AsyncTransport:
         )
         timeout = resolve_timeout(timeout, options)
         for attempt in range(max_retries + 1):
-            wire_headers, removed_headers = _headers_for_wire(
-                _request_headers(
-                    self._default_headers,
-                    _ident.sdk_headers(sdk_module, client_request_id),
-                    headers,
-                    api_key,
-                    workspace,
-                    options,
-                ),
-            )
             request = self._client.build_request(
                 method,
                 url,
@@ -1311,6 +1340,9 @@ class AsyncTransport:
             )
             for name in removed_headers:
                 request.headers.pop(name, None)
+            client_request_id = request.headers.get(
+                _ident.CLIENT_REQUEST_ID_HEADER,
+            )
             try:
                 response = await self._client.send(
                     request,

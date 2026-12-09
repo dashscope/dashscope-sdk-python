@@ -22,6 +22,7 @@ from dashscope.errors import (
 )
 from dashscope.transport import AsyncTransport as SDKAsyncTransport
 from dashscope.transport import SyncTransport as SDKSyncTransport
+from dashscope.transport.http import _dev_mock_requested
 
 from .exceptions import SandboxAPIError
 from ._validation import http_url, positive
@@ -50,6 +51,16 @@ def resolve_base_url(value: str) -> str:
         if base.endswith(suffix):
             return base[: -len(suffix)]
     return base
+
+
+def _require_live_signed_upload() -> None:
+    # Never record a bearer-like upload URL or send a PUT using a replayed
+    # ticket. Tests of this workflow can inject an httpx.MockTransport.
+    if _dev_mock_requested():
+        raise SandboxAPIError(
+            "Sandbox signed uploads are unavailable in DevKit mock mode",
+            code="MOCK_UNSUPPORTED",
+        )
 
 
 def _key(value: str) -> str:
@@ -115,9 +126,9 @@ class _Base:
         if not path.startswith("/") or path.startswith("//"):
             raise ValueError("A Sandbox API path is required")
         configured = dict(get_sdk_headers(module="agentstudio"))
-        configured.update(headers or {})
-        configured["Authorization"] = "Bearer " + self.api_key
-        configured.setdefault("Accept", "application/json")
+        configured.update({k.lower(): v for k, v in (headers or {}).items()})
+        configured["authorization"] = "Bearer " + self.api_key
+        configured.setdefault("accept", "application/json")
         configured.setdefault(
             "x-dashscope-client-request-id",
             str(uuid.uuid4()),
@@ -126,8 +137,8 @@ class _Base:
         # drop the caller pool's workspace-selection headers.
         # None values are stripped by the SDK 2.0 transport after build
         # (including pool default headers).
-        configured["X-DashScope-WorkSpace"] = None
-        configured["X-DashScope-Workspace-Id"] = None
+        configured["x-dashscope-workspace"] = None
+        configured["x-dashscope-workspace-id"] = None
         request_id = configured["x-dashscope-client-request-id"]
         resolved = httpx.Timeout(
             self.timeout if timeout is None else timeout,
@@ -392,6 +403,7 @@ class Transport(_Base):
             response.close()
 
     def put_signed(self, url, source, *, headers=None, timeout=None):
+        _require_live_signed_upload()
         with Path(source).open("rb") as content:
             request = self._signed_request(
                 url,
@@ -569,6 +581,7 @@ class AsyncTransport(_Base):
             await response.aclose()
 
     async def put_signed(self, url, source, *, headers=None, timeout=None):
+        _require_live_signed_upload()
         with Path(source).open("rb") as content:
 
             async def chunks():

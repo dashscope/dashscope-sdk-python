@@ -265,3 +265,58 @@ def test_translate_fallback_redacts_api_key():
         transport.close()
     assert "platform-key" not in str(error)
     assert "<redacted>" in str(error)
+
+
+@pytest.mark.parametrize("mode", ["static", "record", "replay"])
+@pytest.mark.parametrize("use_async", [False, True])
+async def test_signed_upload_mock_is_offline(
+    mode,
+    use_async,
+    tmp_path,
+    monkeypatch,
+):
+    from dashscope.applications.agentstudio.sandbox import (
+        AsyncSandboxClient,
+        SandboxClient,
+        UploadRequest,
+        UploadTicket,
+    )
+
+    fixture = tmp_path / "capture.jsonl"
+    monkeypatch.setenv("DASHSCOPE_DEV_MOCK", mode)
+    monkeypatch.setenv("DASHSCOPE_DEV_MOCK_FIXTURE", str(fixture))
+    request = UploadRequest(filename="example.txt")
+    ticket = UploadTicket(
+        id="file",
+        upload_url="https://storage.test/file?sig=dummy",
+    )
+    source = tmp_path / "example.txt"
+    source.write_bytes(b"example")
+
+    def no_network(req):
+        pytest.fail(f"Mock signed-upload workflow attempted a {req.method}")
+
+    backend = httpx.MockTransport(no_network)
+    if use_async:
+        async with httpx.AsyncClient(transport=backend) as pool:
+            async with AsyncSandboxClient(
+                base_url=BASE,
+                api_key="test",
+                http_client=pool,
+            ) as client:
+                with pytest.raises(SandboxAPIError, match="DevKit mock mode"):
+                    await client.template_files.prepare_upload(request)
+                with pytest.raises(SandboxAPIError, match="DevKit mock mode"):
+                    await client.template_files.upload_content(ticket, source)
+    else:
+        with httpx.Client(transport=backend) as pool:
+            with SandboxClient(
+                base_url=BASE,
+                api_key="test",
+                http_client=pool,
+            ) as client:
+                with pytest.raises(SandboxAPIError, match="DevKit mock mode"):
+                    client.template_files.prepare_upload(request)
+                with pytest.raises(SandboxAPIError, match="DevKit mock mode"):
+                    client.template_files.upload_content(ticket, source)
+    assert not fixture.exists()

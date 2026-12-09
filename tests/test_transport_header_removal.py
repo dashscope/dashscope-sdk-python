@@ -2,6 +2,7 @@
 """None-valued headers strip client-default and caller headers per request."""
 
 import httpx
+import pytest
 
 from dashscope.transport import AsyncTransport, SyncTransport
 
@@ -105,3 +106,50 @@ async def test_async_none_strips_client_default_header():
             assert "x-dashscope-workspace" not in resp.json()["seen"]
         finally:
             await resp.aclose()
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("override", ["option-id", None])
+async def test_connection_error_id_matches_final_headers(
+    use_async,
+    stream,
+    override,
+):
+    from dashscope.errors import APIConnectionError
+    from dashscope.transport import RequestOptions
+
+    ids = []
+
+    def fail(req):
+        ids.append(req.headers.get("x-dashscope-client-request-id"))
+        raise httpx.ConnectError("offline", request=req)
+
+    kwargs = {
+        "headers": {"x-dashscope-client-request-id": "lower-priority-id"},
+        "options": RequestOptions(
+            extra_headers={"X-DashScope-Client-Request-Id": override},
+        ),
+    }
+    backend = httpx.MockTransport(fail)
+    with pytest.raises(APIConnectionError) as error:
+        if use_async:
+            async with httpx.AsyncClient(transport=backend) as pool:
+                transport = AsyncTransport(
+                    base_url="https://gw.test",
+                    http_client=pool,
+                    max_retries=0,
+                )
+                call = transport.open_stream if stream else transport.request
+                await call("GET", "/test", **kwargs)
+        else:
+            with httpx.Client(transport=backend) as pool:
+                transport = SyncTransport(
+                    base_url="https://gw.test",
+                    http_client=pool,
+                    max_retries=0,
+                )
+                call = transport.open_stream if stream else transport.request
+                call("GET", "/test", **kwargs)
+    assert ids == [override]
+    assert error.value.request_id == override

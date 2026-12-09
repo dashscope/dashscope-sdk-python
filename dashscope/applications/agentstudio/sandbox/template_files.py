@@ -11,7 +11,12 @@ from typing import Union
 
 from .exceptions import SandboxAPIError, SandboxWaitTimeoutError
 from .models import TemplateFile, UploadRequest, UploadTicket
-from .transport import FILES, AsyncTransport, Transport
+from .transport import (
+    FILES,
+    AsyncTransport,
+    Transport,
+    _require_live_signed_upload,
+)
 from ._validation import deadline, filename, remaining, resource_id
 
 _SOURCE = "sandbox_template"
@@ -116,6 +121,7 @@ class TemplateFilesClient:
             )
 
     def prepare_upload(self, request: UploadRequest) -> UploadTicket:
+        _require_live_signed_upload()
         fields = request.to_dict()
         fields["source"] = _SOURCE
         return UploadTicket.from_dict(
@@ -247,6 +253,7 @@ class AsyncTemplateFilesClient:
             )
 
     async def prepare_upload(self, request: UploadRequest) -> UploadTicket:
+        _require_live_signed_upload()
         fields = request.to_dict()
         fields["source"] = _SOURCE
         return UploadTicket.from_dict(
