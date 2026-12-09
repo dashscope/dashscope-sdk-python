@@ -200,7 +200,8 @@ class _Resources:
             "openClaw": route.openclaw,
             "autoPairOpenClaw": auto_pair,
         }
-        # 连接凭据只通过 stdin 传递，临时文件只保存代理源码。
+        # Connection credentials travel only via stdin;
+        # the temp file holds only the proxy source.
         self.proxy.stdin.write(
             json.dumps(settings, separators=(",", ":")).encode() + b"\n",
         )
@@ -285,7 +286,8 @@ class _Resources:
                         stream.close()
         except (OSError, ValueError, subprocess.TimeoutExpired) as failure:
             error = failure
-        # 即便一种清理失败，也继续释放本次新建的其余资源。
+        # Even if one cleanup fails, keep releasing the
+        # remaining resources created in this run.
         try:
             if self.sandbox is not None:
                 self.sandbox.release()
@@ -354,7 +356,8 @@ def _create_template(resources, transport, image, options):
     from .agents import AgentsClient
 
     compute = AgentsClient(transport).template_config().default_compute
-    # 模板与实例使用同一份模型配置，避免管控台详情与实际运行不一致。
+    # Template and instance share one model config so
+    # console details match the actual runtime.
     model = (
         ModelConfig(
             base_url=options.model_base_url,

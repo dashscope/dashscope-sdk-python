@@ -11,7 +11,12 @@ from typing import Union
 
 from .exceptions import SandboxAPIError, SandboxWaitTimeoutError
 from .models import TemplateFile, UploadRequest, UploadTicket
-from .transport import FILES, AsyncTransport, Transport
+from .transport import (
+    FILES,
+    AsyncTransport,
+    Transport,
+    _require_live_signed_upload,
+)
 from ._validation import deadline, filename, remaining, resource_id
 
 _SOURCE = "sandbox_template"
@@ -47,7 +52,8 @@ class TemplateFilesClient:
         source = _upload_path(path)
         try:
             with source.open("rb") as input_file:
-                # 直接将文件句柄交给 multipart 编码器，避免将整个文件读入内存。
+                # Hand the file handle directly to the multipart encoder
+                # to avoid reading the whole file into memory.
                 data = self._http.request(
                     "POST",
                     FILES,
@@ -115,6 +121,7 @@ class TemplateFilesClient:
             )
 
     def prepare_upload(self, request: UploadRequest) -> UploadTicket:
+        _require_live_signed_upload()
         fields = request.to_dict()
         fields["source"] = _SOURCE
         return UploadTicket.from_dict(
@@ -154,7 +161,8 @@ class TemplateFilesClient:
                 ) as response:
                     for chunk in response.iter_bytes(chunk_size=64 * 1024):
                         output.write(chunk)
-            # 同目录临时文件保证替换是原子操作，失败时保留原文件。
+            # A temp file in the same directory makes the replacement
+            # atomic; the original survives failures.
             os.replace(temporary, target)
             return target
         except OSError as error:
@@ -245,6 +253,7 @@ class AsyncTemplateFilesClient:
             )
 
     async def prepare_upload(self, request: UploadRequest) -> UploadTicket:
+        _require_live_signed_upload()
         fields = request.to_dict()
         fields["source"] = _SOURCE
         return UploadTicket.from_dict(

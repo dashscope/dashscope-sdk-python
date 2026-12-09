@@ -184,7 +184,8 @@ class EventSubscription:
             raise
 
     def _events(self) -> Iterator[dict]:
-        # 建联异常须保留；只有主动关闭引起的后续读取异常可以忽略。
+        # Connection errors must propagate; only read errors
+        # caused by an explicit close may be ignored.
         self._open()
         try:
             if self._closed:

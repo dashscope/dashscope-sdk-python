@@ -12,6 +12,8 @@ Use AgentStudio when the service should own the agent and its sessions. If your 
 3. Send a user event with `studio.sessions.events.send(session.id, [user_message("Hello")])`. Open `studio.sessions.events.stream(session.id)` with `with` and consume `stream.text_stream` or inspect raw events. A `running` status is not the end of the turn, and `idle` with `requires_action` can mean approval is waiting.
 4. Archive demo sessions and other resources you created when finished; use a test workspace for learning.
 
+The mounted client borrows the parent’s HTTP pool. The dedicated AgentStudio endpoint takes precedence over the inference base URL. Read requests use the configured retry budget; management writes (such as creating a session or starting a deployment run) are not automatically replayed by the SDK. After a timeout, check the resource before submitting again. `text_stream` yields assistant text only; iterate the events themselves for user messages and tool output. With `AsyncClient`, open the stream with `async with await studio.sessions.events.stream(session.id) as stream:`.
+
 ## Sandbox, Harness Agents and Web UI
 
 `client.agentstudio.sandbox` mounts the Sandbox API on first use, sharing the AgentStudio endpoint and HTTP pool (the examples point `dashscope.Client(base_url=...)` at `DASHSCOPE_AGENTSTUDIO_URL`). It exposes `templates`, `sandboxes`, `agents` and `template_files`; `SandboxClient` / `AsyncSandboxClient` can also be created directly.

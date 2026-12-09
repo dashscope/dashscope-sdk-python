@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from dashscope.transport import RequestOptions as SDKRequestOptions
 from dashscope.transport import SyncTransport as SDKSyncTransport
 from dashscope.transport import AsyncTransport as SDKAsyncTransport
 from dashscope._shared._sdk_ident import get_sdk_headers
@@ -46,7 +47,7 @@ class APIResponse:
     @classmethod
     def from_http_response(cls, response, exceptions_module):
         content_type = response.headers.get("Content-Type", "")
-        if response.status_code < 400 and not content_type.startswith(
+        if response.is_success and not content_type.startswith(
             "application/json",
         ):
             payload = {
@@ -58,7 +59,7 @@ class APIResponse:
                 payload = response.json()
             except ValueError:
                 payload = {"raw": response.text}
-        if response.status_code >= 400 or is_error_payload(payload):
+        if not response.is_success or is_error_payload(payload):
             raise exceptions_module.from_response(
                 status_code=response.status_code,
                 body=payload,
@@ -84,13 +85,15 @@ def unwrap(payload: Any) -> Tuple[Dict[str, Any], Optional[str]]:
 def is_error_payload(payload: Any) -> bool:
     if not isinstance(payload, dict):
         return False
+    kind = payload.get("type")
+    if kind is not None:
+        # A deployment_run reports its own failure in an `error` field.
+        return kind == "error"
+    # Some gateways omit the type discriminator on actual error envelopes.
     error = payload.get("error")
-    return payload.get("type") == "error" or (
-        isinstance(error, dict)
-        and any(
-            key in error
-            for key in ("code", "message", "error_code", "error_message")
-        )
+    return isinstance(error, dict) and any(
+        key in error
+        for key in ("code", "message", "error_code", "error_message")
     )
 
 
@@ -183,6 +186,7 @@ class _Transport:
         extra_headers=None,
         timeout=None,
         stream=False,
+        read_only=False,
     ):
         headers = build_headers(
             api_key=self.api_key,
@@ -200,10 +204,15 @@ class _Transport:
             "json": json,
             "headers": headers,
             "sdk_module": "agentstudio",
+            "follow_redirects": False,
             "timeout": _resolve_timeout(
                 timeout if timeout is not None else self.timeout,
             ),
         }
+        if not read_only and method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+            # A lost response does not mean the service did not create the
+            # resource, send the event, or start the deployment run.
+            kwargs["options"] = SDKRequestOptions(max_retries=0)
         if path.startswith(("http://", "https://")):
             url = urlsplit(path)
             kwargs["base_url"] = f"{url.scheme}://{url.netloc}"
@@ -233,6 +242,17 @@ class _Transport:
             )
             raise error_class(str(exc), request_id=exc.request_id) from exc
 
+    def _closed_response(self, response, stream):
+        if stream:
+            # Successful open streams are handed back to the resource. A
+            # redirect is neither downloadable content nor an SSE stream.
+            raise self.exceptions.from_response(
+                status_code=response.status_code,
+                body=None,
+                headers=response.headers,
+            )
+        return APIResponse.from_http_response(response, self.exceptions)
+
     @property
     def is_closed(self):
         return self._client.is_closed
@@ -245,10 +265,10 @@ class SyncTransport(_Transport):
         send, path, options = self._prepare(method, path, **kwargs)
         with self._errors():
             response = send(method, path, **options)
-        if kwargs.get("stream"):
+        if kwargs.get("stream") and response.is_success:
             return response
         try:
-            return APIResponse.from_http_response(response, self.exceptions)
+            return self._closed_response(response, kwargs.get("stream"))
         finally:
             response.close()
 
@@ -269,10 +289,10 @@ class AsyncTransport(_Transport):
         send, path, options = self._prepare(method, path, **kwargs)
         with self._errors():
             response = await send(method, path, **options)
-        if kwargs.get("stream"):
+        if kwargs.get("stream") and response.is_success:
             return response
         try:
-            return APIResponse.from_http_response(response, self.exceptions)
+            return self._closed_response(response, kwargs.get("stream"))
         finally:
             await response.aclose()
 

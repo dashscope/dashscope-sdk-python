@@ -47,7 +47,8 @@ exec /home/user/.dsh/bin/dsh web "$@"
 SH
 chmod 700 "$wrapper/dsh"
 export PATH="$wrapper:$PATH" DSH_PREVIEW_PATCH="$1" DSH_PREVIEW_FRESH="$3"
-# 仅供镜像脚本启动检查。启动 DSH 进程前移除占位值。
+# For the image script's startup check only; the placeholder
+# is removed before the DSH process starts.
 export DSH_PREVIEW_PLACEHOLDER=unused-preview-placeholder
 DEEPSEEK_API_KEY="${DEEPSEEK_API_KEY:-$DSH_PREVIEW_PLACEHOLDER}"    """
     r""" /opt/deepseek-harness/start.sh --trusted-host "$2"
@@ -203,11 +204,12 @@ class _Bootstrap:
                         body.extend(chunk)
                     return bytes(body)
         except httpx.HTTPError:
-            # envd 地址和临时凭据不进入异常文本。
+            # Keep the envd address and temporary credentials out of exception text.
             raise OSError("Sandbox data-plane request failed") from None
 
     def command(self, argv):
-        # 参数只进入引用后的 argv，不拼接用户提供的 shell 片段。
+        # Arguments enter the quoted argv only; never splice
+        # user-supplied shell fragments.
         process = {
             "cmd": "/bin/sh",
             "cwd": "/home/user",
@@ -337,9 +339,10 @@ def _read_token(stdout, prefix):
 
 
 def _configure_dsh_model(bootstrap, url, model, key):
-    # 未传模型 Key 时，保留镜像自己的凭据文件。
+    # Without a model key, keep the image's own credential file.
     if key:
-        # 管控台可能已初始化普通凭据文件；仍拒绝符号链接，且不覆盖已有预览 patch。
+        # The console may have initialized a regular credential file;
+        # still reject symlinks and keep any existing preview patch.
         bootstrap.command(
             [
                 "/bin/sh",

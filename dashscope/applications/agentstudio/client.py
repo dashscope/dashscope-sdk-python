@@ -68,7 +68,6 @@ from dashscope.applications.agentstudio.resources.webhook_endpoints import (
 )
 from dashscope.applications.agentstudio.constants import (
     AGENTSTUDIO_BASE_URL_TEMPLATE,
-    AGENTSTUDIO_DEFAULT_REGION,
     AGENTSTUDIO_DEFAULT_TIMEOUT,
     AGENTSTUDIO_MAX_RETRIES,
 )
@@ -124,14 +123,14 @@ def _resolve_base_url(
     if env_url:
         return env_url
     # Build from workspace + region
-    ws = workspace or os.environ.get("DASHSCOPE_WORKSPACE")
+    ws = workspace or settings.workspace
     if not ws:
         raise ValueError(
             "workspace is required when base_url is not provided "
             "(pass workspace='ws_xxx' or set DASHSCOPE_WORKSPACE env var "
             "or use base_url=... to override)",
         )
-    rgn = region or AGENTSTUDIO_DEFAULT_REGION
+    rgn = region or settings.region
     # Both are interpolated into the host below; unvalidated values such as
     # "a@evil.com/#" would move the effective host off *.maas.aliyuncs.com
     # while the transport still sends Authorization: Bearer <api_key>.
@@ -200,7 +199,7 @@ class Client:
         _transport_cls: Any = SyncTransport,
         _event_stream_cls: Any = EventStream,
     ) -> None:
-        resolved_workspace = workspace or os.environ.get("DASHSCOPE_WORKSPACE")
+        resolved_workspace = workspace or settings.workspace
         resolved_base = _resolve_base_url(
             base_url,
             resolved_workspace,
@@ -213,7 +212,9 @@ class Client:
             workspace=resolved_workspace,
             uid=uid or os.environ.get("DASHSCOPE_UID"),
             user_agent=_user_agent(resolved_base),
-            timeout=timeout or AGENTSTUDIO_DEFAULT_TIMEOUT,
+            timeout=AGENTSTUDIO_DEFAULT_TIMEOUT
+            if timeout is None
+            else timeout,
             max_retries=max_retries,
             http_client=http_client,
             exceptions_module=_exceptions_module,
@@ -282,7 +283,7 @@ class AsyncClient:
             model=ModelConfig(id="qwen-max", max_tokens=4096),
         )
         session = await client.sessions.create(agent=agent.id)
-        async with client.sessions.events.stream(session.id) as stream:
+        async with await client.sessions.events.stream(session.id) as stream:
             async for event in stream:
                 print(event.type)
     """
@@ -305,7 +306,7 @@ class AsyncClient:
         _transport_cls: Any = AsyncTransport,
         _event_stream_cls: Any = AsyncEventStream,
     ) -> None:
-        resolved_workspace = workspace or os.environ.get("DASHSCOPE_WORKSPACE")
+        resolved_workspace = workspace or settings.workspace
         resolved_base = _resolve_base_url(
             base_url,
             resolved_workspace,
@@ -318,7 +319,9 @@ class AsyncClient:
             workspace=resolved_workspace,
             uid=uid or os.environ.get("DASHSCOPE_UID"),
             user_agent=_user_agent(resolved_base),
-            timeout=timeout or AGENTSTUDIO_DEFAULT_TIMEOUT,
+            timeout=AGENTSTUDIO_DEFAULT_TIMEOUT
+            if timeout is None
+            else timeout,
             max_retries=max_retries,
             http_client=http_client,
             exceptions_module=_exceptions_module,

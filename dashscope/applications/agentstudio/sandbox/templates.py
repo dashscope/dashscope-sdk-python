@@ -82,7 +82,8 @@ class TemplatesClient:
     def create(self, request: TemplateCreateRequest) -> TemplateInfo:
         resolved = None
         if request.image is not None:
-            # 先解析官方目录，避免在多版本或目录异常时创建错误模板。
+            # Resolve the official catalog first to avoid creating the
+            # wrong template under multiple versions or a broken catalog.
             params = (
                 {"imageUrl": request.from_image}
                 if request.from_image is not None

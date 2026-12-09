@@ -12,6 +12,8 @@ description: "创建托管智能体、运行会话、消费事件、管理沙箱
 3. 调用 `studio.sessions.events.send(session.id, [user_message("你好")])` 发送事件。用 `with` 打开 `studio.sessions.events.stream(session.id)`，读取 `stream.text_stream` 或遍历原始事件。`running` 不表示回合结束；`idle` 加 `requires_action` 可能表示正在等待审批。
 4. 学习时用测试工作空间；结束后归档演示会话及其他自己创建的资源。
 
+挂载的 AgentStudio 客户端复用父客户端的 HTTP 连接池，专属地址优先于推理 `base_url`。读请求沿用配置的重试次数；创建会话、启动部署运行等管理写请求不由 SDK 自动重发，超时后请先查询资源状态。`text_stream` 只输出助手文本；需要用户消息或工具输出时请遍历原始事件。使用 `AsyncClient` 时，用 `async with await studio.sessions.events.stream(session.id) as stream:` 打开事件流。
+
 ## 沙箱、Harness Agent 与 Web UI
 
 `client.agentstudio.sandbox` 在首次使用时挂载 Sandbox API，复用 AgentStudio 的地址和 HTTP 连接池（示例把 `dashscope.Client(base_url=...)` 指向 `DASHSCOPE_AGENTSTUDIO_URL`）。它提供 `templates`、`sandboxes`、`agents` 和 `template_files` 四个入口；也可以直接创建 `SandboxClient` / `AsyncSandboxClient`。

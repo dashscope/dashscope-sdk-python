@@ -41,11 +41,11 @@ export function createPreviewServer({
       if (privateHeaders.has(name) || name.startsWith('x-forwarded-')) delete headers[name];
     }
     if (headers.origin) headers.origin = upstream.origin;
-    // 配对握手需要读取 Gateway 的文本帧。
+    // The pairing handshake requires reading the Gateway's text frames.
     if (inspectHandshake) delete headers['sec-websocket-extensions'];
     if (upstreamCookie) headers.cookie = upstreamCookie;
     const authorization = request.headers.authorization;
-    // OpenClaw 的头像请求使用设备凭据，由 Gateway 校验其身份及权限。
+    // OpenClaw avatar requests use device credentials; the Gateway validates their identity and permissions.
     if (gatewayAuthorization && (authorization === gatewayAuthorization
         || (readAvatar && /^Bearer +[A-Za-z0-9._~+/-]+=*$/i.test(authorization ?? '')))) {
       headers.authorization = authorization;
@@ -82,7 +82,7 @@ export function createPreviewServer({
     proxy.on('response', remote => {
       const headers = { ...remote.headers, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
       delete headers['set-cookie'];
-      // FC 给页面附加裸 attachment，保留应用返回的带文件名下载。
+      // FC attaches a bare attachment header to pages; keep the app's downloads with filenames.
       if (headers['content-disposition']?.trim().toLowerCase() === 'attachment') {
         delete headers['content-disposition'];
       }
@@ -174,7 +174,7 @@ export function createPreviewServer({
   return server;
 }
 
-// 仅检查来自 Gateway 的握手帧。握手成功或原生拒绝后，按字节转发后续数据。
+// Inspect only the Gateway's handshake frames; after success or native rejection, forward later data byte-for-byte.
 function pairingHandshake(socket, approvePairing) {
   let buffered = Buffer.alloc(0);
   let inspecting = true;
@@ -187,7 +187,7 @@ function pairingHandshake(socket, approvePairing) {
       while (buffered.length >= 2) {
         const flags = buffered[0];
         const size = buffered[1];
-        // 非普通文本帧、压缩帧和大包交由原生 WebSocket 处理。
+        // Leave non-plain-text frames, compressed frames, and large packets to the native WebSocket.
         if (flags !== 0x81 || size >= 127) break;
         const headerSize = size === 126 ? 4 : 2;
         if (buffered.length < headerSize) return done();
@@ -211,7 +211,7 @@ function pairingHandshake(socket, approvePairing) {
                 if (!socket.destroyed) {
                   if (!approved) this.push(raw);
                   this.unpipe(socket);
-                  // 让原生前端重新连接并签名新 challenge。
+                  // Let the native frontend reconnect and sign a new challenge.
                   const code = approved ? 1012 : 1008;
                   socket.end(Buffer.from([0x88, 2, code >> 8, code & 255]));
                 }
@@ -288,7 +288,7 @@ async function start() {
 
   const entryPath = '/__preview/' + randomBytes(24).toString('base64url');
   const sessionCookie = 'sandbox_preview_' + randomBytes(8).toString('hex') + '=' + randomBytes(24).toString('base64url');
-  // OpenClaw 在浏览器读取 fragment，并在原生 WebSocket 握手中提交 Gateway Token。
+  // OpenClaw reads the fragment in the browser and submits the Gateway Token during the native WebSocket handshake.
   const entryLocation = openClaw ? '/#token=' + encodeURIComponent(loginToken) : '/';
   const gatewayAuthorization = openClaw ? 'Bearer ' + loginToken : undefined;
   const server = createPreviewServer({
