@@ -416,6 +416,39 @@ def test_job_parses_nested_error_and_usage():
     assert job.succeeded is False
 
 
+# --- bare-string status receipt (live wire deviation) ----------------------
+
+# Captured from the live service (2026-12-09): delete/cancel answer with a
+# bare-string output instead of the documented {"status": "success"} object.
+_LIVE_STATUS_RECEIPT = {
+    "request_id": "e2d11324-3da1-90b0-b7c0-34a17996e49d",
+    "output": "success",
+}
+
+
+@pytest.mark.parametrize("op", ["cancel", "delete"])
+def test_status_receipt_accepts_bare_string_output(op):
+    client = _make_client(
+        lambda r: httpx.Response(200, json=dict(_LIVE_STATUS_RECEIPT)),
+    )
+    result = getattr(client.fine_tunes.compress.jobs, op)("cj-1")
+    assert result.status == "success"
+    assert result.request_id == "e2d11324-3da1-90b0-b7c0-34a17996e49d"
+    client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("op", ["cancel", "delete"])
+async def test_async_status_receipt_accepts_bare_string_output(op):
+    client = _make_async_client(
+        lambda r: httpx.Response(200, json=dict(_LIVE_STATUS_RECEIPT)),
+    )
+    result = await getattr(client.fine_tunes.compress.jobs, op)("cj-1")
+    assert result.status == "success"
+    assert result.request_id == "e2d11324-3da1-90b0-b7c0-34a17996e49d"
+    await client.aclose()
+
+
 # --- jobs.wait ------------------------------------------------------------
 
 

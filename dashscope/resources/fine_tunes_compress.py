@@ -302,6 +302,12 @@ def _parse_status(
     strict: bool = False,
     response: Optional["httpx.Response"] = None,
 ) -> JobStatus:
+    output = body.get("output")
+    if isinstance(output, str):
+        # The live service answers delete/cancel with a bare-string receipt
+        # ("success") instead of the documented {"status": ...} object;
+        # accept both so the receipt survives either wire shape.
+        body = {**body, "output": {"status": output}}
     return parse_model(
         JobStatus,
         flatten_envelope(body),
