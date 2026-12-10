@@ -102,6 +102,14 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 ::: dashscope.resources.files.DeletionStatus
 
+## 临时媒体上传
+
+`client.uploads.upload(file=..., model=...)` 返回供模型输入使用的 `oss://` URL，不返回 API Key、下载链接或模型文件 ID。
+
+::: dashscope.resources.uploads.Uploads
+
+::: dashscope.resources.uploads.AsyncUploads
+
 ## 模型（Models）
 
 `client.models` —— 模型目录。

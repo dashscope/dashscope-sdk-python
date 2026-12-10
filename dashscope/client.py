@@ -38,6 +38,7 @@ from dashscope.resources.responses import AsyncResponses, Responses
 from dashscope.resources.tingwu import AsyncTingWu, TingWu
 from dashscope.resources.tokenization import AsyncTokenization, Tokenization
 from dashscope.resources.videos import AsyncVideos, Videos
+from dashscope.resources.uploads import AsyncUploads, Uploads
 from dashscope.transport import (
     AsyncTransport,
     SyncTransport,
@@ -148,6 +149,7 @@ class Client:
         self.decision = Decision(self)
         self.tokenization = Tokenization(self)
         self.files = Files(self)
+        self.uploads = Uploads(self)
         self.batches = Batches(self)
         self.batch_chat = BatchChat(self)
         self.responses = Responses(self)
@@ -413,6 +415,7 @@ class AsyncClient:
         self.decision = AsyncDecision(self)
         self.tokenization = AsyncTokenization(self)
         self.files = AsyncFiles(self)
+        self.uploads = AsyncUploads(self)
         self.batches = AsyncBatches(self)
         self.batch_chat = AsyncBatchChat(self)
         self.responses = AsyncResponses(self)

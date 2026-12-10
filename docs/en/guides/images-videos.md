@@ -42,6 +42,10 @@ For background jobs, persist the task ID immediately. A local poll interruption 
 
 Run [images.py](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/images.py) or [videos.py](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/videos.py) for both flows; each full script submits more than one cloud task. See [resource API](../reference/resources.md) for task and output types.
 
+## Upload a local file for model input
+
+`client.uploads.upload(file="./photo.png", model="qwen-image-3.0-pro")` returns a temporary `oss://` URL for a compatible model input. On `AsyncClient`, await the same method. Upload and inference should use the same model, region, and workspace. Pass the URL to an SDK input that supports OSS resolution (for example, `images.generate(..., image_urls=[url])`). It is not a public download URL or a `client.files` file ID. Use your own durable storage for production assets.
+
 ## OpenAI-compatible image generation and editing
 
 `client.images.generate_openai(model="qwen-image-3.0-pro", prompt="Ink-painted village", response_format="url")` calls `/images/generations` and returns results in `result.data`. The same method on `AsyncClient` is awaitable. Edit a reference with `image=` (HTTP(S) URL or image data URI); the SDK does not read local files here. Use `response_format="b64_json"` for base64 output and `extra_body` for Model Studio extensions such as `watermark`. This method returns no task ID and does not retry by default. Native `images.generate()` and `images.jobs` are unchanged.

@@ -448,3 +448,80 @@ def test_missing_file_uri_raises_value_error(tmp_path):
 )
 def test_resolve_file_uri_path(uri, expected):
     assert _oss_upload._resolve_file_uri_path(uri) == expected
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_public_media_upload_returns_only_oss_url(
+    asynchronous,
+    tmp_path,
+    monkeypatch,
+):
+    media = tmp_path / "photo.png"
+    media.write_bytes(b"offline-model-input")
+    posted = _capture_oss(monkeypatch)
+    requests = []
+
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/api/v1/uploads"
+        assert request.url.params["action"] == "getPolicy"
+        assert request.url.params["model"] == "qwen-image-3.0-pro"
+        assert request.headers["authorization"] == "Bearer local-test"
+        assert request.headers["x-dashscope-workspace"] == "media-test"
+        requests.append(request)
+        return httpx.Response(200, json={"data": _CERT})
+
+    kwargs = {
+        "api_key": "local-test",
+        "workspace": "media-test",
+        "model": "qwen-image-3.0-pro",
+        "file": media,
+    }
+    if asynchronous:
+        async with _make_async_client(handler) as client:
+            url = await client.uploads.upload(**kwargs)
+    else:
+        with _make_client(handler) as client:
+            url = client.uploads.upload(**kwargs)
+    assert len(requests) == 1
+    assert url == "oss://upload/2026/abc/photo.png"
+    assert "authorization" not in posted["headers"]
+    assert "offline-model-input" in posted["body"]
+
+
+def test_public_media_upload_validates_local_path_before_getting_policy(
+    tmp_path,
+):
+    def unexpected_request(request):
+        pytest.fail(f"unexpected request: {request.url.path}")
+
+    with _make_client(unexpected_request) as client:
+        with pytest.raises(ValueError, match="existing local file"):
+            client.uploads.upload(
+                file=tmp_path / "missing",
+                model="qwen-vl-max",
+            )
+        with pytest.raises(ValueError, match="model must not be empty"):
+            client.uploads.upload(file=tmp_path, model=" ")
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["http://oss.test", "https://user:pass@oss.test", "/relative"],
+)
+def test_upload_rejects_unsafe_policy_destination(tmp_path, monkeypatch, host):
+    media = tmp_path / "photo.png"
+    media.touch()
+    posted = _capture_oss(monkeypatch)
+
+    def handler(_request):
+        return httpx.Response(
+            200,
+            json={"data": {**_CERT, "upload_host": host}},
+        )
+
+    with _make_client(handler) as client:
+        with pytest.raises(ValueError, match="OSS upload URL must be HTTPS"):
+            client.uploads.upload(file=media, model="qwen-vl-max")
+    assert "url" not in posted

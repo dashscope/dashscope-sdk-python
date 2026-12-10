@@ -42,6 +42,10 @@ with Client() as client:
 
 [图像示例](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/images.py)和[视频示例](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/videos.py)均演示两种方式，运行完整脚本会提交多个云端任务。任务与输出类型见[资源 API](../reference/resources.md)。
 
+## 上传本地文件作为模型输入
+
+`client.uploads.upload(file="./photo.png", model="qwen-image-3.0-pro")` 返回供模型使用的临时 `oss://` URL。`AsyncClient` 用法相同，需加 `await`。上传与模型调用应使用相同的模型、地域与工作空间。把 URL 传给支持 OSS 解析的 SDK 参数，例如 `images.generate(..., image_urls=[url])`。这不是公开下载链接，也不是 `client.files` 的文件 ID；生产素材请使用自己的持久存储。
+
 ## OpenAI 兼容图像生成和编辑
 
 `client.images.generate_openai(model="qwen-image-3.0-pro", prompt="水墨山村", response_format="url")` 调用 `/images/generations`，从 `result.data` 读取结果；`AsyncClient` 提供同名异步方法。传 `image=`（HTTP(S) URL 或图像 data URI）可编辑参考图，不会读本地文件。`response_format="b64_json"` 返回 Base64 字符串；`extra_body` 可传 `watermark` 等百炼扩展。该方法不返回任务、不默认重试；原生 `images.generate()` 和 `images.jobs` 不变。

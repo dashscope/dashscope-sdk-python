@@ -102,6 +102,14 @@ Each section lists the sync and async classes and their response models.
 
 ::: dashscope.resources.files.DeletionStatus
 
+## Temporary media uploads
+
+`client.uploads.upload(file=..., model=...)` returns an `oss://` model input URL, not an API key, download link or model file ID.
+
+::: dashscope.resources.uploads.Uploads
+
+::: dashscope.resources.uploads.AsyncUploads
+
 ## Models
 
 `client.models` — the model catalog.
