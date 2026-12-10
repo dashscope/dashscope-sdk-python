@@ -38,7 +38,12 @@ from typing import (
     overload,
 )
 
-from dashscope.errors import check_response, response_json
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict
+
+from dashscope._config import compatible_mode_base_url
+from dashscope.resources._compatible import parse_compatible
 from dashscope.resources._blocking import run_blocking
 from dashscope.resources._jobs import (
     DEFAULT_MAX_INTERVAL,
@@ -55,21 +60,29 @@ from dashscope.resources._oss import (
     upload_media_value,
 )
 from dashscope.transport._options import request_options
-from dashscope.types.common import with_headers
+from dashscope.transport._response import APIResponse
+from dashscope.types.common import (
+    ResponseBase,
+    Usage,
+    response_body,
+    with_headers,
+)
 
 if TYPE_CHECKING:
     import httpx
 
-    from dashscope.transport._response import APIResponse
 
 __all__ = [
     "AsyncImages",
     "Images",
+    "OpenAIImage",
+    "OpenAIImageResponse",
 ]
 
 SERVICE = "aigc/text2image/image-synthesis"
 MULTIMODAL_SERVICE = "aigc/multimodal-generation/generation"
 TASK_SERVICE = "aigc/image-generation/generation"
+EDIT_SERVICE = "aigc/image2image/image-synthesis"
 # Functional-area tag for x-dashscope-sdk-client (1.x ImageSynthesis lives
 # under the ``aigc`` package).
 MODULE = "aigc"
@@ -82,12 +95,135 @@ MULTIMODAL_MODEL_PREFIXES = (
     "wan2.7-image",
     "kling-image",
     "vidu-image",
+    "vidu/vidu-image",
+    "qwen-image",
     "z-image",
 )
 
 
+class OpenAIImage(BaseModel):
+    """An image returned as a URL or a base64 string, without downloading it."""
+
+    model_config = ConfigDict(extra="allow")
+
+    url: Optional[str] = None
+    b64_json: Optional[str] = None
+
+
+class OpenAIImageResponse(ResponseBase):
+    """OpenAI-compatible image response (`data`, not a DashScope task)."""
+
+    created: Optional[int] = None
+    data: List[OpenAIImage] = []
+    usage: Optional[Usage] = None
+
+
+def _is_openai_image_source(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    if value.startswith("data:image/"):
+        header, comma, payload = value.partition(",")
+        return bool(comma and payload and header.endswith(";base64"))
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return False
+    return bool(
+        url.scheme in ("http", "https")
+        and url.hostname
+        and url.username is None,
+    )
+
+
+def _openai_image_body(
+    model,
+    prompt,
+    image,
+    n,
+    size,
+    response_format,
+    extra_body,
+) -> Dict[str, Any]:
+    body = dict(extra_body or {})
+    for key, value in (
+        ("image", image),
+        ("n", n),
+        ("size", size),
+        ("response_format", response_format),
+    ):
+        if value is not None:
+            body[key] = value
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("prompt must be a non-empty string")
+    if "image" in body:
+        source = body["image"]
+        sources = source if isinstance(source, list) else [source]
+        if not sources or not all(
+            _is_openai_image_source(item) for item in sources
+        ):
+            raise ValueError(
+                "image must contain HTTP(S) URLs or base64 image data URIs",
+            )
+    if "n" in body and (type(body["n"]) is not int or not 1 <= body["n"] <= 6):
+        raise ValueError("n must be an integer from 1 to 6")
+    if "response_format" in body and body["response_format"] not in (
+        "url",
+        "b64_json",
+    ):
+        raise ValueError("response_format must be url or b64_json")
+    return {**body, "model": model, "prompt": prompt}
+
+
 def _uses_multimodal_protocol(model: str) -> bool:
     return model.startswith(MULTIMODAL_MODEL_PREFIXES)
+
+
+def _supports_sync_generation(model: str) -> bool:
+    # The official Vidu ID uses tasks only. Keep legacy alias routing.
+    return (
+        _uses_multimodal_protocol(model)
+        and not model.startswith("vidu/vidu-image")
+    ) or model == "qwen-mt-image-2.0"
+
+
+def _uses_edit_service(model: str) -> bool:
+    return model.startswith(
+        (
+            "qwen-mt-image",
+            "wan2.5-i2i",
+            "wanx2.1-imageedit",
+            "image-erase-completion",
+        ),
+    )
+
+
+def _edit_input(
+    model,
+    prompt,
+    negative_prompt,
+    image_urls,
+    extra_input,
+    function,
+):
+    """Adapt reference shorthand to the documented legacy input keys."""
+    body = _build_input(prompt, negative_prompt, extra_input, function)
+    if not image_urls:
+        return body
+    if model.startswith("wan2.5-i2i"):
+        body.setdefault("images", image_urls)
+    else:
+        if len(image_urls) != 1:
+            raise ValueError(
+                f"{model} accepts one image in image_urls; "
+                "pass additional assets via extra_input",
+            )
+        body.setdefault(
+            "base_image_url"
+            if model.startswith("wanx2.1-imageedit")
+            else "image_url",
+            image_urls[0],
+        )
+    return body
 
 
 def _upload_inputs(
@@ -286,22 +422,78 @@ def _build_multimodal_body(
     return body
 
 
-def _parse_sync_job(
-    payload: Dict[str, Any],
+def _build_sync_image_request(
+    model,
+    prompt,
+    negative_prompt,
+    n,
+    size,
+    image_urls,
+    extra_input,
+    parameters,
     *,
-    strict: bool = False,
-    response: Optional[httpx.Response] = None,
-) -> Job:
-    """Wrap a one-shot multimodal answer in the unified Job contract.
+    seed,
+    style,
+    prompt_extend,
+    watermark,
+    function,
+):
+    if model == "qwen-mt-image-2.0":
+        body = {
+            "model": model,
+            "input": _edit_input(
+                model,
+                prompt,
+                negative_prompt,
+                image_urls,
+                extra_input,
+                function,
+            ),
+        }
+        merged = _build_parameters(
+            n,
+            size,
+            parameters,
+            seed=seed,
+            style=style,
+            prompt_extend=prompt_extend,
+            watermark=watermark,
+        )
+        if merged:
+            body["parameters"] = merged
+        return EDIT_SERVICE, body
+    return MULTIMODAL_SERVICE, _build_multimodal_body(
+        model,
+        prompt,
+        negative_prompt,
+        n,
+        size,
+        image_urls,
+        extra_input,
+        parameters,
+        seed=seed,
+        style=style,
+        prompt_extend=prompt_extend,
+        watermark=watermark,
+        function=function,
+    )
 
-    A sync response carries no task fields; mark it finished so
-    ``succeeded`` / ``finished`` read right. A business error body
-    (``raise_on_error=False``) keeps its code instead.
-    """
+
+def _parse_sync_job(
+    response: httpx.Response,
+    *,
+    raise_on_error: bool,
+    strict: bool = False,
+) -> Job:
+    """Normalize the HTTP envelope before marking a one-shot job complete."""
+    payload = response_body(response, raise_on_error=raise_on_error)
     output = payload.get("output")
-    if isinstance(output, dict) and not payload.get("code"):
+    if isinstance(output, dict) and not payload.get("is_error"):
         output.setdefault("task_status", SUCCEEDED)
-    return Job.from_payload(payload, strict=strict, response=response)
+    return with_headers(
+        Job.from_payload(payload, strict=strict, response=response),
+        response,
+    )
 
 
 class ImageJobs:
@@ -316,6 +508,7 @@ class ImageJobs:
         self._client = client
         self._synthesis = Jobs(client, SERVICE, MODULE)
         self._generation = Jobs(client, TASK_SERVICE, MODULE)
+        self._edit = Jobs(client, EDIT_SERVICE, MODULE)
 
     @overload
     def create(
@@ -441,9 +634,27 @@ class ImageJobs:
                 max_retries=max_retries,
                 raw=raw,
             )
-        return self._synthesis.create(
+        use_edit = _uses_edit_service(model)
+        jobs = self._edit if use_edit else self._synthesis
+        return jobs.create(
             model=model,
-            input=_build_input(prompt, negative_prompt, extra_input, function),
+            input=(
+                _edit_input(
+                    model,
+                    prompt,
+                    negative_prompt,
+                    image_urls,
+                    extra_input,
+                    function,
+                )
+                if use_edit
+                else _build_input(
+                    prompt,
+                    negative_prompt,
+                    extra_input,
+                    function,
+                )
+            ),
             parameters=_build_parameters(
                 n,
                 size,
@@ -715,11 +926,63 @@ class Images:
         self._client = client
         self.jobs = ImageJobs(client)
 
-    def generate(
+    def generate_openai(
         self,
         *,
         model: str,
         prompt: str,
+        image: Optional[Union[str, List[str]]] = None,
+        n: Optional[int] = None,
+        size: Optional[str] = None,
+        response_format: Optional[Literal["url", "b64_json"]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        max_retries: int = 0,
+        raw: bool = False,
+    ) -> Union[OpenAIImageResponse, APIResponse]:
+        """Generate or edit via compatible mode; no task polling or local uploads.
+
+        Pass Model Studio extensions such as ``negative_prompt`` or
+        ``watermark`` in ``extra_body``. The SDK does not retry by default:
+        a failure after submission can leave the generation outcome unknown.
+        """
+        config = self._client.config
+        response = self._client.transport.request(
+            "POST",
+            "/images/generations",
+            json=_openai_image_body(
+                model,
+                prompt,
+                image,
+                n,
+                size,
+                response_format,
+                extra_body,
+            ),
+            base_url=compatible_mode_base_url(
+                config.workspace,
+                config.region,
+                config.configured_base_url,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(extra_headers, max_retries=max_retries),
+            follow_redirects=False,
+        )
+        if raw:
+            return APIResponse(response, client=self._client)
+        return parse_compatible(self._client, response, OpenAIImageResponse)
+
+    def generate(
+        self,
+        *,
+        model: str,
+        prompt: Optional[str] = None,
         negative_prompt: Optional[str] = None,
         n: Optional[int] = None,
         size: Optional[str] = None,
@@ -747,10 +1010,10 @@ class Images:
         ``timeout`` is the wait budget — the same ``timeout`` as
         ``jobs.wait``. ``submit_timeout`` caps only the submit request.
 
-        Multimodal-protocol models (wan2.6-t2i / wan2.6-image) answer
-        synchronously: the call is a single request capped by
-        ``submit_timeout`` and the polling knobs do not apply.
-        ``image_urls`` carries reference images for wan2.6-image.
+        Models with a synchronous endpoint (such as Qwen Image and
+        qwen-mt-image-2.0) return directly. For these calls only
+        ``submit_timeout`` applies; the polling knobs do not. The
+        official Vidu model always submits a task and polls.
         """
         options = request_options(
             extra_headers,
@@ -758,7 +1021,7 @@ class Images:
             extra_body,
             max_retries=max_retries,
         )
-        if _uses_multimodal_protocol(model):
+        if _supports_sync_generation(model):
             image_urls, extra_input, has_upload = _upload_inputs(
                 self._client,
                 model,
@@ -767,24 +1030,25 @@ class Images:
                 api_key,
                 workspace,
             )
+            service, body = _build_sync_image_request(
+                model,
+                prompt,
+                negative_prompt,
+                n,
+                size,
+                image_urls,
+                extra_input,
+                parameters,
+                seed=seed,
+                style=style,
+                prompt_extend=prompt_extend,
+                watermark=watermark,
+                function=function,
+            )
             response = self._client.transport.request(
                 "POST",
-                f"/services/{MULTIMODAL_SERVICE}",
-                json=_build_multimodal_body(
-                    model,
-                    prompt,
-                    negative_prompt,
-                    n,
-                    size,
-                    image_urls,
-                    extra_input,
-                    parameters,
-                    seed=seed,
-                    style=style,
-                    prompt_extend=prompt_extend,
-                    watermark=watermark,
-                    function=function,
-                ),
+                f"/services/{service}",
+                json=body,
                 headers=OSS_RESOLVE_HEADERS if has_upload else None,
                 timeout=submit_timeout,
                 sdk_module=MODULE,
@@ -792,17 +1056,10 @@ class Images:
                 workspace=workspace,
                 options=options,
             )
-            check_response(
+            return _parse_sync_job(
                 response,
                 raise_on_error=self._client.raise_on_error,
-            )
-            return with_headers(
-                _parse_sync_job(
-                    response_json(response),
-                    strict=self._client.config.strict_validation,
-                    response=response,
-                ),
-                response,
+                strict=self._client.config.strict_validation,
             )
         job = self.jobs.create(
             model=model,
@@ -847,6 +1104,7 @@ class AsyncImageJobs:
         self._client = client
         self._synthesis = AsyncJobs(client, SERVICE, MODULE)
         self._generation = AsyncJobs(client, TASK_SERVICE, MODULE)
+        self._edit = AsyncJobs(client, EDIT_SERVICE, MODULE)
 
     @overload
     async def create(
@@ -976,9 +1234,27 @@ class AsyncImageJobs:
                 max_retries=max_retries,
                 raw=raw,
             )
-        return await self._synthesis.create(
+        use_edit = _uses_edit_service(model)
+        jobs = self._edit if use_edit else self._synthesis
+        return await jobs.create(
             model=model,
-            input=_build_input(prompt, negative_prompt, extra_input, function),
+            input=(
+                _edit_input(
+                    model,
+                    prompt,
+                    negative_prompt,
+                    image_urls,
+                    extra_input,
+                    function,
+                )
+                if use_edit
+                else _build_input(
+                    prompt,
+                    negative_prompt,
+                    extra_input,
+                    function,
+                )
+            ),
             parameters=_build_parameters(
                 n,
                 size,
@@ -1250,11 +1526,63 @@ class AsyncImages:
         self._client = client
         self.jobs = AsyncImageJobs(client)
 
-    async def generate(
+    async def generate_openai(
         self,
         *,
         model: str,
         prompt: str,
+        image: Optional[Union[str, List[str]]] = None,
+        n: Optional[int] = None,
+        size: Optional[str] = None,
+        response_format: Optional[Literal["url", "b64_json"]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        max_retries: int = 0,
+        raw: bool = False,
+    ) -> Union[OpenAIImageResponse, APIResponse]:
+        """Generate or edit via compatible mode; no task polling or local uploads.
+
+        Pass Model Studio extensions such as ``negative_prompt`` or
+        ``watermark`` in ``extra_body``. The SDK does not retry by default:
+        a failure after submission can leave the generation outcome unknown.
+        """
+        config = self._client.config
+        response = await self._client.transport.request(
+            "POST",
+            "/images/generations",
+            json=_openai_image_body(
+                model,
+                prompt,
+                image,
+                n,
+                size,
+                response_format,
+                extra_body,
+            ),
+            base_url=compatible_mode_base_url(
+                config.workspace,
+                config.region,
+                config.configured_base_url,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(extra_headers, max_retries=max_retries),
+            follow_redirects=False,
+        )
+        if raw:
+            return APIResponse(response, client=self._client)
+        return parse_compatible(self._client, response, OpenAIImageResponse)
+
+    async def generate(
+        self,
+        *,
+        model: str,
+        prompt: Optional[str] = None,
         negative_prompt: Optional[str] = None,
         n: Optional[int] = None,
         size: Optional[str] = None,
@@ -1284,7 +1612,7 @@ class AsyncImages:
             extra_body,
             max_retries=max_retries,
         )
-        if _uses_multimodal_protocol(model):
+        if _supports_sync_generation(model):
             # The upload path is blocking (file post + getPolicy), so it runs
             # in a worker thread -- over a transport bridged back to this
             # loop, which is what lets it serve the policy fetch.
@@ -1297,24 +1625,25 @@ class AsyncImages:
                 api_key,
                 workspace,
             )
+            service, body = _build_sync_image_request(
+                model,
+                prompt,
+                negative_prompt,
+                n,
+                size,
+                image_urls,
+                extra_input,
+                parameters,
+                seed=seed,
+                style=style,
+                prompt_extend=prompt_extend,
+                watermark=watermark,
+                function=function,
+            )
             response = await self._client.transport.request(
                 "POST",
-                f"/services/{MULTIMODAL_SERVICE}",
-                json=_build_multimodal_body(
-                    model,
-                    prompt,
-                    negative_prompt,
-                    n,
-                    size,
-                    image_urls,
-                    extra_input,
-                    parameters,
-                    seed=seed,
-                    style=style,
-                    prompt_extend=prompt_extend,
-                    watermark=watermark,
-                    function=function,
-                ),
+                f"/services/{service}",
+                json=body,
                 headers=OSS_RESOLVE_HEADERS if has_upload else None,
                 timeout=submit_timeout,
                 sdk_module=MODULE,
@@ -1322,17 +1651,10 @@ class AsyncImages:
                 workspace=workspace,
                 options=options,
             )
-            check_response(
+            return _parse_sync_job(
                 response,
                 raise_on_error=self._client.raise_on_error,
-            )
-            return with_headers(
-                _parse_sync_job(
-                    response_json(response),
-                    strict=self._client.config.strict_validation,
-                    response=response,
-                ),
-                response,
+                strict=self._client.config.strict_validation,
             )
         job = await self.jobs.create(
             model=model,

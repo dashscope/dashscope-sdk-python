@@ -22,9 +22,13 @@ Each section lists the sync and async classes and their response models.
 
 ::: dashscope.resources.embeddings.EmbeddingResponse
 
+::: dashscope.resources.embeddings.OpenAIEmbedding
+
+::: dashscope.resources.embeddings.OpenAIEmbeddingResponse
+
 ## Multimodal
 
-`client.multimodal` — multimodal chat and embeddings.
+`client.multimodal` — multimodal chat and embeddings. The native multimodal API uses `client.multimodal.chat.create(...)` directly; there is no `completions` layer here as there is in `client.chat.completions`. `AsyncClient` uses the same names.
 
 ::: dashscope.resources.multimodal.Multimodal
 
@@ -66,6 +70,10 @@ Each section lists the sync and async classes and their response models.
 
 ::: dashscope.resources.images.AsyncImageJobs
 
+::: dashscope.resources.images.OpenAIImage
+
+::: dashscope.resources.images.OpenAIImageResponse
+
 ## Videos
 
 `client.videos` — video generation jobs.
@@ -77,6 +85,8 @@ Each section lists the sync and async classes and their response models.
 ::: dashscope.resources.videos.VideoJobs
 
 ::: dashscope.resources.videos.AsyncVideoJobs
+
+::: dashscope.resources.videos.FaceDetection
 
 ## Files
 
@@ -91,6 +101,14 @@ Each section lists the sync and async classes and their response models.
 ::: dashscope.resources.files.FileList
 
 ::: dashscope.resources.files.DeletionStatus
+
+## Temporary media uploads
+
+`client.uploads.upload(file=..., model=...)` returns an `oss://` model input URL, not an API key, download link or model file ID.
+
+::: dashscope.resources.uploads.Uploads
+
+::: dashscope.resources.uploads.AsyncUploads
 
 ## Models
 
@@ -212,7 +230,7 @@ credentials); see [Management (RAM OpenAPI)](management.md).
 
 ## TingWu
 
-`client.tingwu` — meeting transcription and analysis.
+`client.tingwu` — meeting transcription and analysis. `client.tingwu.create(...)` is an alias of `client.tingwu.call(...)` for offline requests, also available on `AsyncClient`. The realtime API is unchanged.
 
 ::: dashscope.resources.tingwu.TingWu
 
@@ -284,6 +302,8 @@ relying on `wait()` to raise. See
 [Types — raw responses & parsing](types.md#raw-responses-parsing) for
 how `strict_validation`, `raise_on_error` and `raw=True` interact.
 
+`client.jobs.fetch/list/wait` reads native `/tasks` without requiring the model resource that submitted the task. Use resource-specific `.jobs` for submission or cancellation. Compatible Batch, fine-tuning, and compression use separate APIs.
+
 ::: dashscope.resources._jobs.Job
 
 ::: dashscope.resources._jobs.JobResult
@@ -293,6 +313,10 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 ::: dashscope.resources._jobs.Jobs
 
 ::: dashscope.resources._jobs.AsyncJobs
+
+::: dashscope.resources._jobs.TaskQueries
+
+::: dashscope.resources._jobs.AsyncTaskQueries
 
 ## Batch Chat
 

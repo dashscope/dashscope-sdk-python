@@ -68,6 +68,10 @@ __all__ = [
 ]
 
 
+# Text and multimodal chat share the historical module tag.
+MODULE = "aigc"
+
+
 def _endpoint(
     client,
     normalized: List[Message],
@@ -166,9 +170,6 @@ def _build_request(
         multimodal=multimodal,
         messages=messages,
     )
-    # 1.x tags the whole chat family "aigc" (MultiModalConversation lives
-    # in dashscope.legacy_1x.aigc); media routing does not change the module tag.
-    module = "aigc"
     # incremental_output=False asks for cumulative snapshots. Most native
     # models only stream incrementally, so (like 1.x) the wire keeps
     # incremental_output=True and the SDK merges deltas client-side; the
@@ -262,7 +263,7 @@ def _build_request(
             request,
             headers={**request.headers, **OSS_RESOLVE_HEADERS},
         )
-    return request, module, merge_incremental, server_cumulative
+    return request, MODULE, merge_incremental, server_cumulative
 
 
 class ChatStream:

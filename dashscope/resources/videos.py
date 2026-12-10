@@ -2,7 +2,7 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
 """client.videos resource (design doc M3 3.3).
 
-One service, two input protocols, picked by model name:
+Input and submission protocols are picked by model name:
 
 * legacy — ``img_url`` first-frame input (the public name is
   ``image_url``), ``prompt``-only works too. Serves wan2.6 and below
@@ -12,9 +12,8 @@ One service, two input protocols, picked by model name:
   ``first_clip``). wan2.7-i2v only answers here; ``image_url`` is
   accepted as shorthand for a lone ``first_frame`` asset.
 
-Both protocols submit to the same video-synthesis endpoint and answer
-the same async-task envelope, so ``generate`` returns the unified
-``Job`` — ``video_url`` reads the same either way.
+Animate, digital-human and VideoRetalk use the separate ``image2video``
+submit route. All tasks share polling and the unified ``Job`` result.
 """
 
 from __future__ import annotations
@@ -33,6 +32,9 @@ from typing import (
     Union,
     overload,
 )
+
+from dashscope.types._parse import parse_model
+from dashscope.types.common import ResponseBase, response_body, with_headers
 
 from dashscope.resources._blocking import run_blocking
 from dashscope.resources._jobs import (
@@ -54,21 +56,59 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AsyncVideos",
+    "FaceDetection",
     "Videos",
 ]
 
 SERVICE = "aigc/video-generation/video-synthesis"
+LEGACY_VIDEO_SERVICE = "aigc/image2video/video-synthesis"
+FACE_DETECT_PATH = "/services/aigc/image2video/face-detect"
 # Functional-area tag for x-dashscope-sdk-client (1.x VideoSynthesis lives
 # under the ``aigc`` package).
 MODULE = "aigc"
 
 # Models that only answer on the media-based input protocol. Prefix
 # match so dated variants (``wan2.7-i2v-2026-04-25``) route the same way.
-MEDIA_MODEL_PREFIXES = ("wan2.7-i2v",)
+MEDIA_MODEL_PREFIXES = (
+    "wan2.7-i2v",
+    "happyhorse-1.0-i2v",
+    "happyhorse-1.1-i2v",
+    "happywan",
+    "wan3.0-video",
+)
+_IMAGE_MEDIA_TYPES = {
+    "vidu/viduq2-pro-fast_img2video": "image",
+    "pixverse/pixverse-v6-it2v": "image_url",
+    "pixverse/pixverse-v6-kf2v": "first_frame",
+    "pixverse/pixverse-v6-r2v": "image_url",
+}
+_MEDIA_OPTIONAL_PREFIXES = ("happywan", "wan3.0-video")
 
 
 def _uses_media_protocol(model: str) -> bool:
-    return model.startswith(MEDIA_MODEL_PREFIXES)
+    return model in _IMAGE_MEDIA_TYPES or model.startswith(
+        MEDIA_MODEL_PREFIXES,
+    )
+
+
+def _uses_animate_service(model: str) -> bool:
+    return model.startswith(("wan2.2-animate-move", "wan2.2-animate-mix"))
+
+
+def _uses_legacy_keyframes(model: str) -> bool:
+    return model.startswith(("wan2.1-kf2v", "wan2.2-kf2v", "wanx2.1-kf2v"))
+
+
+def _uses_legacy_video_service(model: str) -> bool:
+    return (
+        _uses_animate_service(model)
+        or _uses_legacy_keyframes(model)
+        or model.startswith("videoretalk")
+        or (
+            model.startswith("wan2.2-s2v")
+            and not model.startswith("wan2.2-s2v-detect")
+        )
+    )
 
 
 def _upload_inputs(
@@ -117,6 +157,35 @@ def _upload_inputs(
     return image_url, media, extra_input, has_upload
 
 
+def _media_input(model, image_url, media, extra_input):
+    items = [dict(item) for item in media or []]
+    if image_url is not None:
+        kind = _IMAGE_MEDIA_TYPES.get(model, "first_frame")
+        if any(item.get("type") == kind for item in items):
+            article = "an" if kind in ("image", "image_url") else "a"
+            raise ValueError(
+                f"image_url duplicates {article} {kind} media item",
+            )
+        items.insert(0, {"type": kind, "url": image_url})
+    if (
+        not items
+        and not model.startswith(_MEDIA_OPTIONAL_PREFIXES)
+        and not (extra_input or {}).get("media")
+    ):
+        raise ValueError(
+            f"videos.generate requires media or image_url with {model}",
+        )
+    return {"media": items} if items else {}
+
+
+def _image_field(model: str) -> str:
+    if model.startswith("videoretalk"):
+        return "ref_image_url"
+    if _uses_legacy_keyframes(model):
+        return "first_frame_url"
+    return "image_url" if _uses_legacy_video_service(model) else "img_url"
+
+
 def _build_input(
     model: str,
     prompt: Optional[str],
@@ -124,34 +193,24 @@ def _build_input(
     media: Optional[List[Dict[str, Any]]],
     extra_input: Optional[Dict[str, Any]],
     function: Optional[str] = None,
+    watermark: Optional[bool] = None,
 ) -> Dict[str, Any]:
     input_data: Dict[str, Any] = {}
     if prompt is not None:
         input_data["prompt"] = prompt
     if _uses_media_protocol(model):
-        items = [dict(item) for item in media or []]
-        if image_url is not None:
-            # ``image_url`` is shorthand for a lone first_frame asset.
-            if any(item.get("type") == "first_frame" for item in items):
-                raise ValueError(
-                    "image_url duplicates a first_frame media item",
-                )
-            items.insert(0, {"type": "first_frame", "url": image_url})
-        if not items:
-            raise ValueError(
-                f"videos.generate requires media or image_url with {model}",
-            )
-        input_data["media"] = items
+        input_data.update(_media_input(model, image_url, media, extra_input))
     else:
         if media:
             input_data["media"] = [dict(item) for item in media]
         if image_url is not None:
-            # Wire spelling; the public name is ``image_url``.
-            input_data["img_url"] = image_url
+            input_data[_image_field(model)] = image_url
     if extra_input:
         input_data.update(extra_input)
     if function is not None:
         input_data["function"] = function
+    if watermark is not None and _uses_animate_service(model):
+        input_data["watermark"] = watermark
     if not input_data:
         raise ValueError("videos.generate requires prompt or image_url")
     return input_data
@@ -184,12 +243,39 @@ def _build_parameters(
     return merged or None
 
 
+class FaceDetection(ResponseBase):
+    """Result from the digital-human image suitability check."""
+
+    output: Dict[str, Any] = {}
+
+    @property
+    def check_pass(self) -> Optional[bool]:
+        return self.output.get("check_pass")
+
+    @property
+    def humanoid(self) -> Optional[bool]:
+        return self.output.get("humanoid")
+
+
+def _parse_face_detection(client, response) -> FaceDetection:
+    return with_headers(
+        parse_model(
+            FaceDetection,
+            response_body(response, raise_on_error=client.raise_on_error),
+            strict=client.config.strict_validation,
+            response=response,
+        ),
+        response,
+    )
+
+
 class VideoJobs:
     """Async task facade: create/fetch/wait over the video service."""
 
     def __init__(self, client) -> None:
         self._client = client
         self._jobs = Jobs(client, SERVICE, MODULE)
+        self._legacy_jobs = Jobs(client, LEGACY_VIDEO_SERVICE, MODULE)
 
     @overload
     def create(
@@ -289,7 +375,12 @@ class VideoJobs:
             api_key,
             workspace,
         )
-        return self._jobs.create(
+        jobs = (
+            self._legacy_jobs
+            if _uses_legacy_video_service(model)
+            else self._jobs
+        )
+        return jobs.create(
             model=model,
             input=_build_input(
                 model,
@@ -298,6 +389,7 @@ class VideoJobs:
                 media,
                 extra_input,
                 function,
+                watermark,
             ),
             parameters=_build_parameters(
                 seed=seed,
@@ -306,7 +398,7 @@ class VideoJobs:
                 resolution=resolution,
                 ratio=ratio,
                 prompt_extend=prompt_extend,
-                watermark=watermark,
+                watermark=None if _uses_animate_service(model) else watermark,
                 parameters=parameters,
             ),
             headers=OSS_RESOLVE_HEADERS if has_upload else None,
@@ -571,6 +663,41 @@ class Videos:
         self._client = client
         self.jobs = VideoJobs(client)
 
+    def detect_face(
+        self,
+        image_url: str,
+        *,
+        model: str = "wan2.2-s2v-detect",
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        raw: bool = False,
+    ) -> Union[FaceDetection, "APIResponse"]:
+        """Check whether an image is suitable for digital-human generation."""
+        url, uploaded = upload_media_value(
+            self._client,
+            image_url,
+            model,
+            api_key,
+            workspace,
+        )
+        response = self._client.transport.request_api(
+            "POST",
+            FACE_DETECT_PATH,
+            json={"model": model, "input": {"image_url": url}},
+            headers=OSS_RESOLVE_HEADERS if uploaded else None,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            sdk_module=MODULE,
+            client=self._client,
+        )
+        return (
+            response
+            if raw
+            else _parse_face_detection(self._client, response.http_response)
+        )
+
     def generate(
         self,
         *,
@@ -651,6 +778,7 @@ class AsyncVideoJobs:
     def __init__(self, client) -> None:
         self._client = client
         self._jobs = AsyncJobs(client, SERVICE, MODULE)
+        self._legacy_jobs = AsyncJobs(client, LEGACY_VIDEO_SERVICE, MODULE)
 
     @overload
     async def create(
@@ -754,7 +882,12 @@ class AsyncVideoJobs:
             api_key,
             workspace,
         )
-        return await self._jobs.create(
+        jobs = (
+            self._legacy_jobs
+            if _uses_legacy_video_service(model)
+            else self._jobs
+        )
+        return await jobs.create(
             model=model,
             input=_build_input(
                 model,
@@ -763,6 +896,7 @@ class AsyncVideoJobs:
                 media,
                 extra_input,
                 function,
+                watermark,
             ),
             parameters=_build_parameters(
                 seed=seed,
@@ -771,7 +905,7 @@ class AsyncVideoJobs:
                 resolution=resolution,
                 ratio=ratio,
                 prompt_extend=prompt_extend,
-                watermark=watermark,
+                watermark=None if _uses_animate_service(model) else watermark,
                 parameters=parameters,
             ),
             headers=OSS_RESOLVE_HEADERS if has_upload else None,
@@ -1033,6 +1167,42 @@ class AsyncVideos:
     def __init__(self, client) -> None:
         self._client = client
         self.jobs = AsyncVideoJobs(client)
+
+    async def detect_face(
+        self,
+        image_url: str,
+        *,
+        model: str = "wan2.2-s2v-detect",
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        raw: bool = False,
+    ) -> Union[FaceDetection, "APIResponse"]:
+        """Check whether an image is suitable for digital-human generation."""
+        url, uploaded = await run_blocking(
+            self._client,
+            upload_media_value,
+            image_url,
+            model,
+            api_key,
+            workspace,
+        )
+        response = await self._client.transport.request_api(
+            "POST",
+            FACE_DETECT_PATH,
+            json={"model": model, "input": {"image_url": url}},
+            headers=OSS_RESOLVE_HEADERS if uploaded else None,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            sdk_module=MODULE,
+            client=self._client,
+        )
+        return (
+            response
+            if raw
+            else _parse_face_detection(self._client, response.http_response)
+        )
 
     async def generate(
         self,

@@ -24,7 +24,7 @@ __all__ = [
 
 # Media control hints travel as part-level siblings on the native wire
 # (Qwen-VL/Omni); the native protocol is the only one that carries them.
-_IMAGE_HINT_KEYS = ("min_pixels", "max_pixels")
+_IMAGE_HINT_KEYS = ("min_pixels", "max_pixels", "enable_rotate")
 _VIDEO_HINT_KEYS = ("fps", "min_pixels", "max_pixels", "total_pixels")
 # Explicit context-cache marker: also a part-level sibling (the cached
 # prefix ends at the marked content block), on text and multimodal

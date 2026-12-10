@@ -12,6 +12,7 @@ backoff polling; resources mount them as ``jobs.create/fetch/wait``.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from typing import (
     TYPE_CHECKING,
@@ -37,7 +38,6 @@ from pydantic import (
 from dashscope.errors import (
     DashScopeError,
     error_from_business_code,
-    response_json,
 )
 from dashscope.transport._options import request_options
 from dashscope.types._parse import parse_model
@@ -45,6 +45,7 @@ from dashscope.types.common import (
     ResponseBase,
     Usage,
     flatten_envelope,
+    response_body,
     response_envelope,
     with_headers,
 )
@@ -57,6 +58,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AsyncJobs",
+    "AsyncTaskQueries",
     "CANCELED",
     "FAILED",
     "Job",
@@ -66,6 +68,7 @@ __all__ = [
     "PENDING",
     "RUNNING",
     "SUCCEEDED",
+    "TaskQueries",
     "UNKNOWN",
 ]
 
@@ -193,6 +196,10 @@ class Job(ResponseBase):
             items = []
         if not items:
             items = _image_choices(output)
+        if not items:
+            url = output.get("image_url") or output.get("output_image_url")
+            if url:
+                items = [{"url": url}]
         return [
             parse_model(
                 JobResult,
@@ -210,7 +217,16 @@ class Job(ResponseBase):
 
     @property
     def video_url(self) -> Optional[str]:
-        return (self.output or {}).get("video_url")
+        output = self.output or {}
+        results = output.get("results")
+        return output.get("video_url") or (
+            results.get("video_url") if isinstance(results, dict) else None
+        )
+
+    @property
+    def last_frame_url(self) -> Optional[str]:
+        """Optional final frame returned by a successful video task."""
+        return (self.output or {}).get("last_frame_url")
 
     @property
     def result_url(self) -> Optional[str]:
@@ -284,7 +300,7 @@ class JobList(BasePage[Job]):
         # The list endpoint answers flat (no ``output`` wrapper), but
         # flatten_envelope also accepts an output-wrapped variant.
         data = flatten_envelope(body)
-        tasks = data.pop("tasks", None)
+        tasks = data.get("tasks", data.get("data"))
         # A retyped ``tasks`` would blow up in the comprehension below,
         # ahead of the model layer that repairs the field.
         if not isinstance(tasks, list):
@@ -297,11 +313,26 @@ class JobList(BasePage[Job]):
                 "page_size": data.get("page_size", 10),
                 "total_count": data.get("total", len(items)),
                 "tasks": items,
+                "is_error": data.get("is_error", False),
                 **response_envelope(data),
             },
             strict=strict,
             response=response,
         )
+
+
+_TASK_ID_SEGMENT = re.compile(r"[A-Za-z0-9._~-]+")
+
+
+def _task_path(task_id: str) -> str:
+    """Require one opaque path segment; do not accept URLs or escapes."""
+    if (
+        not isinstance(task_id, str)
+        or task_id in (".", "..")
+        or not _TASK_ID_SEGMENT.fullmatch(task_id)
+    ):
+        raise ValueError("task_id must be a non-empty URL-safe identifier")
+    return f"/tasks/{task_id}"
 
 
 def _list_params(
@@ -329,16 +360,266 @@ def _list_params(
     return params
 
 
-class Jobs:
-    """Sync async-task helper for one service (images, videos, ...).
+def _task_response_body(
+    response: httpx.Response,
+    *,
+    raise_on_error: bool,
+) -> Dict[str, Any]:
+    body = response_body(response, raise_on_error=raise_on_error)
+    if not response.is_success:
+        # HTTP failures carry error details, not a task or a page of tasks.
+        return {**response_envelope(body), "is_error": True}
+    return body
 
-    ``raw`` is a plain ``bool`` here, not a ``Literal`` overload pair: this
-    class is only ever held in a resource's private attribute, and every
-    public ``.jobs`` wrapper (``ImageJobs``, ``VideoJobs``, ``EmbeddingJobs``,
-    ``TranscriptionJobs``) carries the overloads that give callers a precise
-    return type. Overloading this one instead would leave the wrappers unable
-    to forward a ``raw`` they only know at runtime.
-    """
+
+class TaskQueries:
+    """Read-only DashScope tasks from `Client.jobs`."""
+
+    def __init__(self, client, module: Optional[str] = None) -> None:
+        self._client = client
+        self._module = module
+
+    def fetch(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[Job, "APIResponse"]:
+        """Fetch one task snapshot; raises on FAILED status.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        before any error check, so a caller can read the status, headers and
+        ``elapsed`` of the response or re-parse it itself. It also skips the
+        FAILED-status raise, which belongs to the parsed :class:`Job`.
+        """
+        resp = self._client.transport.request_api(
+            "GET",
+            _task_path(task_id),
+            timeout=timeout,
+            sdk_module=self._module,
+            api_key=api_key,
+            workspace=workspace,
+            options=request_options(
+                extra_headers,
+                extra_query,
+                extra_body,
+                max_retries=max_retries,
+            ),
+            client=self._client,
+            follow_redirects=False,
+        )
+        if raw:
+            return resp
+        return self._parse(resp.http_response)
+
+    def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[JobList, "APIResponse"]:
+        """List async tasks (1.x: ``GET /tasks`` with page_no/page_size).
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        before any error check, so a caller can read the status, headers and
+        ``elapsed`` of the response or re-parse it itself. Such a response
+        carries no pagination callback; use ``next_page()`` on a parsed
+        :class:`JobList` to walk the catalog.
+        """
+        resp = self._client.transport.request_api(
+            "GET",
+            "/tasks",
+            params=_list_params(
+                start_time,
+                end_time,
+                model_name,
+                api_key_id,
+                region,
+                status,
+                page_no,
+                page_size,
+            ),
+            timeout=timeout,
+            sdk_module=self._module,
+            api_key=api_key,
+            workspace=workspace,
+            options=request_options(
+                extra_headers,
+                extra_query,
+                extra_body,
+                max_retries=max_retries,
+            ),
+            client=self._client,
+            follow_redirects=False,
+        )
+        if raw:
+            return resp
+        result = JobList.from_payload(
+            _task_response_body(
+                resp.http_response,
+                raise_on_error=self._client.raise_on_error,
+            ),
+            strict=self._client.config.strict_validation,
+            response=resp.http_response,
+        )
+        if result.is_error:
+            return with_headers(result, resp.http_response)
+        result.bind_pagination(
+            lambda next_no, next_size: self.list(
+                start_time=start_time,
+                end_time=end_time,
+                model_name=model_name,
+                api_key_id=api_key_id,
+                region=region,
+                status=status,
+                page_no=next_no,
+                page_size=next_size,
+                timeout=timeout,
+                api_key=api_key,
+                workspace=workspace,
+                extra_headers=extra_headers,
+                extra_query=extra_query,
+                extra_body=extra_body,
+                max_retries=max_retries,
+            ),
+            requested_page_no=page_no,
+            requested_page_size=page_size,
+        )
+        return with_headers(result, resp.http_response)
+
+    def wait(
+        self,
+        job: Union[Job, str],
+        *,
+        poll_interval: float = DEFAULT_POLL_INTERVAL,
+        max_interval: float = DEFAULT_MAX_INTERVAL,
+        timeout: float = DEFAULT_WAIT_TIMEOUT,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        _sleep: Optional[Callable[[float], Any]] = None,
+    ) -> Job:
+        """Poll with exponential backoff until the task finishes.
+
+        With ``raise_on_error=False`` a terminal FAILED/CANCELED task (or
+        an HTTP failure) comes back as the :class:`Job` envelope
+        instead of raising; check ``job.status`` / ``job.is_error``.
+
+        An ``UNKNOWN`` status is terminal too and is returned, not raised:
+        the gateway reports it for a task id that does not exist, so
+        polling again could never resolve it. Callers that care about the
+        difference between "succeeded" and "no such task" should check
+        ``job.succeeded`` rather than relying on ``wait()`` to raise.
+
+        ``_sleep`` is a test seam — it replaces the pause between polls.
+        """
+        task_id = job.task_id if isinstance(job, Job) else job
+        sleep_fn = _sleep or time.sleep
+        deadline = time.monotonic() + timeout
+        # ``wait`` never sets ``raw``, so every ``fetch`` below is a Job.
+        # ``fetch``'s declared return is the wider union only because it also
+        # serves the raw escape hatch.
+        current: Job = (
+            job
+            if isinstance(job, Job)
+            else cast(
+                Job,
+                self.fetch(
+                    task_id,
+                    api_key=api_key,
+                    workspace=workspace,
+                    extra_headers=extra_headers,
+                    extra_query=extra_query,
+                    extra_body=extra_body,
+                    max_retries=max_retries,
+                ),
+            )
+        )
+        interval = poll_interval
+        while not current.finished:
+            # Compat mode (raise_on_error=False): an HTTP failure
+            # comes back as an error envelope with no task status, which
+            # would otherwise poll until the timeout.
+            if current.is_error:
+                return current
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise DashScopeError(
+                    f"timed out after {timeout}s waiting for task {task_id}",
+                )
+            sleep_fn(min(interval, remaining))
+            interval = min(interval * 2, max_interval)
+            current = cast(
+                Job,
+                self.fetch(
+                    task_id,
+                    api_key=api_key,
+                    workspace=workspace,
+                    extra_headers=extra_headers,
+                    extra_query=extra_query,
+                    extra_body=extra_body,
+                    max_retries=max_retries,
+                ),
+            )
+        return self._check_canceled(current)
+
+    def _parse(self, response: Any) -> Job:
+        payload = _task_response_body(
+            response,
+            raise_on_error=self._client.raise_on_error,
+        )
+        job = with_headers(
+            Job.from_payload(
+                payload,
+                strict=self._client.config.strict_validation,
+                response=response,
+            ),
+            response,
+        )
+        if job.status == FAILED and self._client.raise_on_error:
+            raise error_from_business_code(
+                message=job.message or f"task {job.task_id} failed",
+                code=job.code,
+                body=payload,
+                headers=response.headers,
+            )
+        return job
+
+    def _check_canceled(self, job: Job) -> Job:
+        if job.status == CANCELED and self._client.raise_on_error:
+            raise DashScopeError(
+                f"task {job.task_id} was canceled while waiting",
+                request_id=job.request_id,
+            )
+        return job
+
+
+class Jobs(TaskQueries):
+    """Async-task helper with submit and cancel for a model service."""
 
     def __init__(
         self,
@@ -346,11 +627,8 @@ class Jobs:
         service: str,
         module: Optional[str] = None,
     ) -> None:
-        self._client = client
+        super().__init__(client, module)
         self._service = service
-        # Functional-area tag for x-dashscope-sdk-client (see _ident);
-        # the resource that mounts this helper passes its own module.
-        self._module = module
 
     @property
     def submit_path(self) -> str:
@@ -406,47 +684,6 @@ class Jobs:
         )
         if raw:
             return resp
-        resp.raise_for_status()
-        return self._parse(resp.http_response)
-
-    def fetch(
-        self,
-        task_id: str,
-        *,
-        timeout: Optional[float] = None,
-        api_key: Optional[str] = None,
-        workspace: Optional[str] = None,
-        extra_headers: Optional[Mapping[str, str]] = None,
-        extra_query: Optional[Mapping[str, Any]] = None,
-        extra_body: Optional[Mapping[str, Any]] = None,
-        max_retries: Optional[int] = None,
-        raw: bool = False,
-    ) -> Union[Job, "APIResponse"]:
-        """Fetch one task snapshot; raises on FAILED status.
-
-        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
-        before any error check, so a caller can read the status, headers and
-        ``elapsed`` of the response or re-parse it itself. It also skips the
-        FAILED-status raise, which belongs to the parsed :class:`Job`.
-        """
-        resp = self._client.transport.request_api(
-            "GET",
-            f"/tasks/{task_id}",
-            timeout=timeout,
-            sdk_module=self._module,
-            api_key=api_key,
-            workspace=workspace,
-            options=request_options(
-                extra_headers,
-                extra_query,
-                extra_body,
-                max_retries=max_retries,
-            ),
-            client=self._client,
-        )
-        if raw:
-            return resp
-        resp.raise_for_status()
         return self._parse(resp.http_response)
 
     def cancel(
@@ -470,7 +707,7 @@ class Jobs:
         """
         resp = self._client.transport.request_api(
             "POST",
-            f"/tasks/{task_id}/cancel",
+            _task_path(task_id) + "/cancel",
             timeout=timeout,
             sdk_module=self._module,
             api_key=api_key,
@@ -482,13 +719,55 @@ class Jobs:
                 max_retries=max_retries,
             ),
             client=self._client,
+            follow_redirects=False,
         )
         if raw:
             return resp
-        resp.raise_for_status()
         return self._parse(resp.http_response)
 
-    def list(  # pylint: disable=redefined-builtin
+
+class AsyncTaskQueries:
+    """Read-only DashScope tasks from `AsyncClient.jobs`."""
+
+    def __init__(self, client, module: Optional[str] = None) -> None:
+        self._client = client
+        self._module = module
+
+    async def fetch(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[Job, "APIResponse"]:
+        """Async twin of :meth:`TaskQueries.fetch`."""
+        resp = await self._client.transport.request_api(
+            "GET",
+            _task_path(task_id),
+            timeout=timeout,
+            sdk_module=self._module,
+            api_key=api_key,
+            workspace=workspace,
+            options=request_options(
+                extra_headers,
+                extra_query,
+                extra_body,
+                max_retries=max_retries,
+            ),
+            client=self._client,
+            follow_redirects=False,
+        )
+        if raw:
+            return resp
+        return self._parse(resp.http_response)
+
+    async def list(  # pylint: disable=redefined-builtin
         self,
         *,
         start_time: Optional[str] = None,
@@ -508,15 +787,8 @@ class Jobs:
         max_retries: Optional[int] = None,
         raw: bool = False,
     ) -> Union[JobList, "APIResponse"]:
-        """List async tasks (1.x: ``GET /tasks`` with page_no/page_size).
-
-        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
-        before any error check, so a caller can read the status, headers and
-        ``elapsed`` of the response or re-parse it itself. Such a response
-        carries no pagination callback; use ``next_page()`` on a parsed
-        :class:`JobList` to walk the catalog.
-        """
-        resp = self._client.transport.request_api(
+        """Async twin of :meth:`TaskQueries.list`."""
+        resp = await self._client.transport.request_api(
             "GET",
             "/tasks",
             params=_list_params(
@@ -540,15 +812,20 @@ class Jobs:
                 max_retries=max_retries,
             ),
             client=self._client,
+            follow_redirects=False,
         )
         if raw:
             return resp
-        resp.raise_for_status()
         result = JobList.from_payload(
-            resp.json(),
+            _task_response_body(
+                resp.http_response,
+                raise_on_error=self._client.raise_on_error,
+            ),
             strict=self._client.config.strict_validation,
             response=resp.http_response,
         )
+        if result.is_error:
+            return with_headers(result, resp.http_response)
         result.bind_pagination(
             lambda next_no, next_size: self.list(
                 start_time=start_time,
@@ -572,7 +849,7 @@ class Jobs:
         )
         return with_headers(result, resp.http_response)
 
-    def wait(
+    async def wait(
         self,
         job: Union[Job, str],
         *,
@@ -585,34 +862,18 @@ class Jobs:
         extra_query: Optional[Mapping[str, Any]] = None,
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
-        _sleep: Optional[Callable[[float], Any]] = None,
+        _sleep: Optional[Callable[[float], Awaitable[None]]] = None,
     ) -> Job:
-        """Poll with exponential backoff until the task finishes.
-
-        With ``raise_on_error=False`` a terminal FAILED/CANCELED task (or
-        a transport-level failure) comes back as the :class:`Job` envelope
-        instead of raising; check ``job.status`` / ``job.is_error``.
-
-        An ``UNKNOWN`` status is terminal too and is returned, not raised:
-        the gateway reports it for a task id that does not exist, so
-        polling again could never resolve it. Callers that care about the
-        difference between "succeeded" and "no such task" should check
-        ``job.succeeded`` rather than relying on ``wait()`` to raise.
-
-        ``_sleep`` is a test seam — it replaces the pause between polls.
-        """
+        """Async twin of :meth:`TaskQueries.wait`, same compat-mode contract."""
         task_id = job.task_id if isinstance(job, Job) else job
-        sleep_fn = _sleep or time.sleep
+        sleep_fn = _sleep or asyncio.sleep
         deadline = time.monotonic() + timeout
-        # ``wait`` never sets ``raw``, so every ``fetch`` below is a Job.
-        # ``fetch``'s declared return is the wider union only because it also
-        # serves the raw escape hatch.
         current: Job = (
             job
             if isinstance(job, Job)
             else cast(
                 Job,
-                self.fetch(
+                await self.fetch(
                     task_id,
                     api_key=api_key,
                     workspace=workspace,
@@ -625,7 +886,7 @@ class Jobs:
         )
         interval = poll_interval
         while not current.finished:
-            # Compat mode (raise_on_error=False): a transport-level failure
+            # Compat mode (raise_on_error=False): an HTTP failure
             # comes back as an error envelope with no task status, which
             # would otherwise poll until the timeout.
             if current.is_error:
@@ -635,11 +896,11 @@ class Jobs:
                 raise DashScopeError(
                     f"timed out after {timeout}s waiting for task {task_id}",
                 )
-            sleep_fn(min(interval, remaining))
+            await sleep_fn(min(interval, remaining))
             interval = min(interval * 2, max_interval)
             current = cast(
                 Job,
-                self.fetch(
+                await self.fetch(
                     task_id,
                     api_key=api_key,
                     workspace=workspace,
@@ -652,7 +913,10 @@ class Jobs:
         return self._check_canceled(current)
 
     def _parse(self, response: Any) -> Job:
-        payload = response_json(response)
+        payload = _task_response_body(
+            response,
+            raise_on_error=self._client.raise_on_error,
+        )
         job = with_headers(
             Job.from_payload(
                 payload,
@@ -679,11 +943,8 @@ class Jobs:
         return job
 
 
-class AsyncJobs:
-    """Async async-task helper for one service (images, videos, ...).
-
-    ``raw`` is a plain ``bool`` here for the reason given on :class:`Jobs`.
-    """
+class AsyncJobs(AsyncTaskQueries):
+    """Async-task helper with submit and cancel for a model service."""
 
     def __init__(
         self,
@@ -691,9 +952,8 @@ class AsyncJobs:
         service: str,
         module: Optional[str] = None,
     ) -> None:
-        self._client = client
+        super().__init__(client, module)
         self._service = service
-        self._module = module
 
     @property
     def submit_path(self) -> str:
@@ -744,41 +1004,6 @@ class AsyncJobs:
         )
         if raw:
             return resp
-        resp.raise_for_status()
-        return self._parse(resp.http_response)
-
-    async def fetch(
-        self,
-        task_id: str,
-        *,
-        timeout: Optional[float] = None,
-        api_key: Optional[str] = None,
-        workspace: Optional[str] = None,
-        extra_headers: Optional[Mapping[str, str]] = None,
-        extra_query: Optional[Mapping[str, Any]] = None,
-        extra_body: Optional[Mapping[str, Any]] = None,
-        max_retries: Optional[int] = None,
-        raw: bool = False,
-    ) -> Union[Job, "APIResponse"]:
-        """Async twin of :meth:`Jobs.fetch`."""
-        resp = await self._client.transport.request_api(
-            "GET",
-            f"/tasks/{task_id}",
-            timeout=timeout,
-            sdk_module=self._module,
-            api_key=api_key,
-            workspace=workspace,
-            options=request_options(
-                extra_headers,
-                extra_query,
-                extra_body,
-                max_retries=max_retries,
-            ),
-            client=self._client,
-        )
-        if raw:
-            return resp
-        resp.raise_for_status()
         return self._parse(resp.http_response)
 
     async def cancel(
@@ -797,7 +1022,7 @@ class AsyncJobs:
         """Async twin of :meth:`Jobs.cancel`."""
         resp = await self._client.transport.request_api(
             "POST",
-            f"/tasks/{task_id}/cancel",
+            _task_path(task_id) + "/cancel",
             timeout=timeout,
             sdk_module=self._module,
             api_key=api_key,
@@ -809,175 +1034,8 @@ class AsyncJobs:
                 max_retries=max_retries,
             ),
             client=self._client,
+            follow_redirects=False,
         )
         if raw:
             return resp
-        resp.raise_for_status()
         return self._parse(resp.http_response)
-
-    async def list(  # pylint: disable=redefined-builtin
-        self,
-        *,
-        start_time: Optional[str] = None,
-        end_time: Optional[str] = None,
-        model_name: Optional[str] = None,
-        api_key_id: Optional[str] = None,
-        region: Optional[str] = None,
-        status: Optional[str] = None,
-        page_no: int = 1,
-        page_size: int = 10,
-        timeout: Optional[float] = None,
-        api_key: Optional[str] = None,
-        workspace: Optional[str] = None,
-        extra_headers: Optional[Mapping[str, str]] = None,
-        extra_query: Optional[Mapping[str, Any]] = None,
-        extra_body: Optional[Mapping[str, Any]] = None,
-        max_retries: Optional[int] = None,
-        raw: bool = False,
-    ) -> Union[JobList, "APIResponse"]:
-        """Async twin of :meth:`Jobs.list`."""
-        resp = await self._client.transport.request_api(
-            "GET",
-            "/tasks",
-            params=_list_params(
-                start_time,
-                end_time,
-                model_name,
-                api_key_id,
-                region,
-                status,
-                page_no,
-                page_size,
-            ),
-            timeout=timeout,
-            sdk_module=self._module,
-            api_key=api_key,
-            workspace=workspace,
-            options=request_options(
-                extra_headers,
-                extra_query,
-                extra_body,
-                max_retries=max_retries,
-            ),
-            client=self._client,
-        )
-        if raw:
-            return resp
-        resp.raise_for_status()
-        result = JobList.from_payload(
-            resp.json(),
-            strict=self._client.config.strict_validation,
-            response=resp.http_response,
-        )
-        result.bind_pagination(
-            lambda next_no, next_size: self.list(
-                start_time=start_time,
-                end_time=end_time,
-                model_name=model_name,
-                api_key_id=api_key_id,
-                region=region,
-                status=status,
-                page_no=next_no,
-                page_size=next_size,
-                timeout=timeout,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            ),
-            requested_page_no=page_no,
-            requested_page_size=page_size,
-        )
-        return with_headers(result, resp.http_response)
-
-    async def wait(
-        self,
-        job: Union[Job, str],
-        *,
-        poll_interval: float = DEFAULT_POLL_INTERVAL,
-        max_interval: float = DEFAULT_MAX_INTERVAL,
-        timeout: float = DEFAULT_WAIT_TIMEOUT,
-        api_key: Optional[str] = None,
-        workspace: Optional[str] = None,
-        extra_headers: Optional[Mapping[str, str]] = None,
-        extra_query: Optional[Mapping[str, Any]] = None,
-        extra_body: Optional[Mapping[str, Any]] = None,
-        max_retries: Optional[int] = None,
-        _sleep: Optional[Callable[[float], Awaitable[None]]] = None,
-    ) -> Job:
-        """Async twin of :meth:`Jobs.wait`, same compat-mode contract."""
-        task_id = job.task_id if isinstance(job, Job) else job
-        sleep_fn = _sleep or asyncio.sleep
-        deadline = time.monotonic() + timeout
-        current: Job = (
-            job
-            if isinstance(job, Job)
-            else cast(
-                Job,
-                await self.fetch(
-                    task_id,
-                    api_key=api_key,
-                    workspace=workspace,
-                    extra_headers=extra_headers,
-                    extra_query=extra_query,
-                    extra_body=extra_body,
-                    max_retries=max_retries,
-                ),
-            )
-        )
-        interval = poll_interval
-        while not current.finished:
-            # Compat mode (raise_on_error=False): a transport-level failure
-            # comes back as an error envelope with no task status, which
-            # would otherwise poll until the timeout.
-            if current.is_error:
-                return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
-            await sleep_fn(min(interval, remaining))
-            interval = min(interval * 2, max_interval)
-            current = cast(
-                Job,
-                await self.fetch(
-                    task_id,
-                    api_key=api_key,
-                    workspace=workspace,
-                    extra_headers=extra_headers,
-                    extra_query=extra_query,
-                    extra_body=extra_body,
-                    max_retries=max_retries,
-                ),
-            )
-        return self._check_canceled(current)
-
-    def _parse(self, response: Any) -> Job:
-        payload = response_json(response)
-        job = with_headers(
-            Job.from_payload(
-                payload,
-                strict=self._client.config.strict_validation,
-                response=response,
-            ),
-            response,
-        )
-        if job.status == FAILED and self._client.raise_on_error:
-            raise error_from_business_code(
-                message=job.message or f"task {job.task_id} failed",
-                code=job.code,
-                body=payload,
-                headers=response.headers,
-            )
-        return job
-
-    def _check_canceled(self, job: Job) -> Job:
-        if job.status == CANCELED and self._client.raise_on_error:
-            raise DashScopeError(
-                f"task {job.task_id} was canceled while waiting",
-                request_id=job.request_id,
-            )
-        return job

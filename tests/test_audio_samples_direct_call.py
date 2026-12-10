@@ -45,7 +45,7 @@ NAMES = sorted(
     for path in SAMPLES.glob("*.py")
     # Standalone tutorials do not have direct_call CLI copies.
     if not path.name.startswith("_")
-    and path.stem not in {"tingwu", "realtime_live"}
+    and path.stem not in {"tingwu", "realtime_live", "translate_media"}
 )
 REALTIME = [realtime_omni, realtime_qwen_audio, realtime_translation]
 PCM = b"\x01\x00" * 1600

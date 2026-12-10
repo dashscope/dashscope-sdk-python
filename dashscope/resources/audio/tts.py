@@ -292,6 +292,11 @@ class Tts:
         self._client = client
         self.http = HttpTts(client)
 
+    @property
+    def websocket(self) -> "Tts":
+        """Alias for this WebSocket synthesis resource (sync only)."""
+        return self
+
     def connect(
         self,
         *,
