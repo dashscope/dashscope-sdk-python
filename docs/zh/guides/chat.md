@@ -37,3 +37,21 @@ with Client() as client:
     ```
 
 参数、返回类型及传输选项见[对话 API](../reference/chat.md)与[协议适配器](../reference/protocols.md)。
+
+## Qwen-MT 文本翻译
+
+使用 `Client(protocol="openai")`，在 `extra_body["translation_options"]` 中设置源语种、目标语种及可选术语表。该字段在兼容请求体的顶层，不要塞进消息或原生 `parameters`。程序使用 `AsyncClient` 时，调用相同参数并 `await`。
+
+??? example "完整示例：带术语的文本翻译"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/text_generation/translate_text.py"
+    ```
+
+## Qwen-Deep-Research 阶段流
+
+用北京地域的原生 `chat.completions.create(stream=True, incremental_output=True)`。逐帧读取 `chunk.delta`：`phase` 和 `status` 是服务端扩展字段，`content` 是正文增量。示例只执行一轮；如果模型反问，人工确认后显式传回 `--clarification` 与 `--answer`。
+
+??? example "完整示例：深度研究阶段流"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/text_generation/deep_research.py"
+    ```
