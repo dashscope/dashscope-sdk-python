@@ -719,6 +719,7 @@ class Jobs(TaskQueries):
                 max_retries=max_retries,
             ),
             client=self._client,
+            follow_redirects=False,
         )
         if raw:
             return resp
@@ -1033,6 +1034,7 @@ class AsyncJobs(AsyncTaskQueries):
                 max_retries=max_retries,
             ),
             client=self._client,
+            follow_redirects=False,
         )
         if raw:
             return resp

@@ -1182,3 +1182,72 @@ def test_tts_websocket_alias_is_sync_only():
     assert tts.websocket.synthesize == tts.synthesize
     assert tts.websocket.stream == tts.stream
     assert not hasattr(AsyncClient(api_key="test").audio.tts, "websocket")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_transcription_list_and_cancel_use_native_task_contract(
+    asynchronous,
+):
+    calls = []
+
+    def handler(req):
+        calls.append(req.method)
+        assert req.headers["x-dashscope-sdk-client"].endswith("/audio2")
+        assert req.headers["authorization"] == "Bearer per-call-test"
+        if req.method == "GET":
+            assert req.url.path == "/api/v1/tasks"
+            assert req.url.params["model_name"] == "paraformer-v2"
+            return httpx.Response(
+                200,
+                json={"data": [{"task_id": "task-1", "status": "PENDING"}]},
+            )
+        assert req.url.path == "/api/v1/tasks/task-1/cancel"
+        return httpx.Response(200, json={"request_id": "cancel-receipt"})
+
+    if asynchronous:
+        async with _make_async_client(handler) as client:
+            jobs = client.audio.asr.jobs
+            page = await jobs.list(
+                model_name="paraformer-v2",
+                api_key="per-call-test",
+            )
+            receipt = await jobs.cancel(
+                "task-1",
+                api_key="per-call-test",
+                raw=True,
+            )
+    else:
+        with _make_client(handler) as client:
+            jobs = client.audio.asr.jobs
+            page = jobs.list(
+                model_name="paraformer-v2",
+                api_key="per-call-test",
+            )
+            receipt = jobs.cancel("task-1", api_key="per-call-test", raw=True)
+    assert page.tasks[0].task_id == "task-1"
+    assert receipt.json() == {"request_id": "cancel-receipt"}
+    assert calls == ["GET", "POST"]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("status", [307, 503])
+@pytest.mark.asyncio
+async def test_transcription_cancel_does_not_replay_by_default(
+    asynchronous,
+    status,
+):
+    paths = []
+
+    def handler(req):
+        paths.append(req.url.path)
+        return httpx.Response(status, headers={"location": "/not-a-task"})
+
+    if asynchronous:
+        async with _make_async_client(handler, max_retries=2) as client:
+            raw = await client.audio.asr.jobs.cancel("task-1", raw=True)
+    else:
+        with _make_client(handler, max_retries=2) as client:
+            raw = client.audio.asr.jobs.cancel("task-1", raw=True)
+    assert raw.status_code == status
+    assert paths == ["/api/v1/tasks/task-1/cancel"]
