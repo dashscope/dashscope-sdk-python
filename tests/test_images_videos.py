@@ -1237,3 +1237,79 @@ async def test_pixverse_v6_video_input_contracts(asynchronous):
         else:
             client.close()
     assert len(seen) == len(cases)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_early_wan_models_use_distinct_endpoints_and_input_fields(
+    asynchronous,
+):
+    first = "https://assets.test/first.png"
+    last = "https://assets.test/last.png"
+    keyframes = {"first_frame_url": first, "last_frame_url": last}
+    reference = {"reference_urls": [first, last]}
+    vace = {"ref_images_url": [first, last]}
+    keyframe_path = "/api/v1/services/aigc/image2video/video-synthesis"
+    cases = {
+        "wan2.1-kf2v-plus": (
+            {"image_url": first, "extra_input": {"last_frame_url": last}},
+            keyframe_path,
+            keyframes,
+        ),
+        "wan2.2-kf2v-flash": (
+            {"extra_input": keyframes},
+            keyframe_path,
+            keyframes,
+        ),
+        "wanx2.1-kf2v-plus": (
+            {"extra_input": keyframes},
+            keyframe_path,
+            keyframes,
+        ),
+        "wan2.6-t2v": (
+            {"prompt": "A garden"},
+            VIDEO_PATH,
+            {"prompt": "A garden"},
+        ),
+        "wan2.6-i2v-flash": (
+            {"image_url": first},
+            VIDEO_PATH,
+            {"img_url": first},
+        ),
+        "wan2.6-r2v-flash": (
+            {"extra_input": reference},
+            VIDEO_PATH,
+            reference,
+        ),
+        "wan2.1-vace-plus": (
+            {"function": "image_reference", "extra_input": vace},
+            VIDEO_PATH,
+            {**vace, "function": "image_reference"},
+        ),
+    }
+    seen = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        model = body["model"]
+        seen.append(model)
+        _, path, expected = cases[model]
+        assert req.url.path == path
+        assert req.headers["x-dashscope-async"] == "enable"
+        assert body["input"] == expected
+        return httpx.Response(200, json=_task_body("PENDING"))
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler)
+    try:
+        for model, (inputs, _, _) in cases.items():
+            job = client.videos.jobs.create(model=model, **inputs)
+            if asynchronous:
+                job = await job
+            assert job.task_id == "task-1"
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()
+    assert seen == list(cases)

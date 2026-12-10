@@ -95,9 +95,14 @@ def _uses_animate_service(model: str) -> bool:
     return model.startswith(("wan2.2-animate-move", "wan2.2-animate-mix"))
 
 
+def _uses_legacy_keyframes(model: str) -> bool:
+    return model.startswith(("wan2.1-kf2v", "wan2.2-kf2v", "wanx2.1-kf2v"))
+
+
 def _uses_legacy_video_service(model: str) -> bool:
     return (
         _uses_animate_service(model)
+        or _uses_legacy_keyframes(model)
         or model.startswith("videoretalk")
         or (
             model.startswith("wan2.2-s2v")
@@ -173,6 +178,14 @@ def _media_input(model, image_url, media, extra_input):
     return {"media": items} if items else {}
 
 
+def _image_field(model: str) -> str:
+    if model.startswith("videoretalk"):
+        return "ref_image_url"
+    if _uses_legacy_keyframes(model):
+        return "first_frame_url"
+    return "image_url" if _uses_legacy_video_service(model) else "img_url"
+
+
 def _build_input(
     model: str,
     prompt: Optional[str],
@@ -191,12 +204,7 @@ def _build_input(
         if media:
             input_data["media"] = [dict(item) for item in media]
         if image_url is not None:
-            if model.startswith("videoretalk"):
-                input_data["ref_image_url"] = image_url
-            elif _uses_legacy_video_service(model):
-                input_data["image_url"] = image_url
-            else:
-                input_data["img_url"] = image_url
+            input_data[_image_field(model)] = image_url
     if extra_input:
         input_data.update(extra_input)
     if function is not None:

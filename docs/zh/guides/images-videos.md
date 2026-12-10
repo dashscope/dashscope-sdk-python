@@ -17,6 +17,7 @@ description: "生成图像和视频，保存任务 ID 并恢复轮询，避免�
 - 爱诗 PixVerse v6 共用视频任务 API：`pixverse/pixverse-v6-t2v` 传提示词；`pixverse/pixverse-v6-it2v` 传 `image_url=`；`pixverse/pixverse-v6-kf2v` 用 `image_url=` 传首帧、在 `media=` 里传 `last_frame`；`pixverse/pixverse-v6-r2v` 用 `media=` 传多张参考图，每项为 `{"type": "image_url", "url": ...}`。
 - 千问图像生成与编辑：`images.generate()` 直接返回结果；需要任务 ID 时用 `images.jobs.create()`。Vidu 官方模型 `vidu/vidu-image_reference2image` 的 `generate()` 则会提交再轮询。两者都使用 `image_urls=` 传参考图。
 - 千问图像翻译、万相 2.5 / 早期图像编辑和擦除补全走独立编辑路由。用 `image_urls=` 传输入图，语言、遮罩等专用字段用 `extra_input=`；`qwen-mt-image-2.0` 的 `generate()` 直接返回，旧版 `qwen-mt-image` 则提交并轮询；两者都可以用 `jobs.create()` 获取任务 ID。
+- 早期万相首尾帧模型（`wan2.1-kf2v-plus`、`wan2.2-kf2v-flash`）走独立任务端点。用 `image_url=` 传首帧、`extra_input={"last_frame_url": url}` 传尾帧；请求使用扁平字段，不用 `media`。万相 2.6 参考生视频可用 `extra_input={"reference_urls": [...]}`；万相 2.1 VACE 传 `function=` 和对应的 `extra_input` 字段，例如 `image_reference` 使用 `ref_images_url`。
 - 万相图生动作、视频换人、数字人和 VideoRetalk 沿用 `videos.jobs.create()`，音视频素材放入 `extra_input` 的 `audio_url` / `video_url`。VideoRetalk 可用 `image_url=` 指定参考人脸。数字人图像检测使用独立的 `videos.detect_face(image_url)`，不创建任务。
 
 HappyHorse 示例默认提交文生视频。参考生视频用 `--mode reference --reference-image <URL>`（可重复传图，顺序与 `[Image 1]` 等指代一致）；编辑用 `--mode edit --video-url <URL> --prompt "…"`，可附参考图。每次只提交一次，打印任务 ID 后再轮询。
