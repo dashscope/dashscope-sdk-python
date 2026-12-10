@@ -66,7 +66,8 @@ jobs:
 
       - name: Update setuptools
         run: |
-          pip install --upgrade pip
+          # Windows pip.exe cannot replace itself; -m invocation works on all OSes.
+          python -m pip install --upgrade pip
           pip install setuptools==68.2.2 wheel==0.41.2
 
       - name: Set PYTHONPATH
