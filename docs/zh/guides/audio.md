@@ -36,3 +36,8 @@ description: "按任务选择 HTTP 或 WebSocket，完成语音合成、识别�
 - Qwen Live 与 Omni/Qwen-Audio 的事件协议不同，不能只替换模型名。使用结束后关闭会话，断线后由应用处理。
 
 命令和输入文件见[语音示例目录](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/README.md)，详细签名见[语音 API](../reference/audio.md)。
+
+## 选择录音文件识别接口
+
+- **后台任务：** Paraformer、Fun-ASR 和 Qwen FileTrans 使用 `audio.asr.jobs.create()`。`qwen3-asr-flash-filetrans` 只接收一个 URL，SDK 将其序列化为 `file_url`；`qwen-audio-3.1-asr-flash-filetrans` 使用 `file_urls` 数组，可用 `context=` 传递上下文消息，用 `parameters={"diarization_enabled": True}` 区分说话人。根据同一个任务 ID 查询各文件的转写结果 URL。
+- **直接返回：** 使用原生 `multimodal.chat.create()`，不生成任务 ID。`qwen3-asr-flash` 用 `messages=[{"role": "user", "content": [{"audio": audio_url}]}]`，在 `parameters["asr_options"]` 设置识别选项。Fun-ASR Flash 的输入格式不同，用 `extra_input={"messages": [{"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio_url}}]}]}`，并在 `parameters` 传入模型要求的 `format` 和 `sample_rate`。`AsyncClient` 使用相同入口并加 `await`。

@@ -36,3 +36,8 @@ List transcription tasks with `client.audio.asr.jobs.list(model_name="paraformer
 - Qwen Live has a different event protocol from Omni/Qwen-Audio: follow its guide rather than changing only the model name. Close sessions when finished and handle disconnects in the application.
 
 See the [audio examples catalog](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/README.md) for commands and input files, and the [Audio API](../reference/audio.md) for exact signatures.
+
+## Choose a recorded-audio recognition endpoint
+
+- **Background jobs:** use `audio.asr.jobs.create()` for Paraformer, Fun-ASR and Qwen FileTrans. The SDK sends one input URL for `qwen3-asr-flash-filetrans` and an array for `qwen-audio-3.1-asr-flash-filetrans`. With the 3.1 model, pass a `context=` message list for recognition hints and `parameters={"diarization_enabled": True}` for speaker labels. Pass one URL for the older Qwen3 model. Query the same task for the per-file result URL.
+- **Direct results:** use native `multimodal.chat.create()` (no task ID). For `qwen3-asr-flash`, use `messages=[{"role": "user", "content": [{"audio": audio_url}]}]` and set recognition options in `parameters["asr_options"]`. Fun-ASR Flash uses a different input shape, so pass `extra_input={"messages": [{"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": audio_url}}]}]}` with the model's `format` and `sample_rate` in `parameters`. Both methods work on `AsyncClient` with `await`.

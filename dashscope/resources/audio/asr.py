@@ -73,10 +73,22 @@ MODULE = "audio"
 FILE_CHUNK_SIZE = 12800
 
 
-def _input_for(file_urls: List[str]) -> Dict[str, Any]:
+def _input_for(
+    model: str,
+    file_urls: List[str],
+    context: Optional[List[Dict[str, Any]]],
+) -> Dict[str, Any]:
     if not file_urls:
         raise ValueError("file_urls must not be empty")
-    return {"file_urls": list(file_urls)}
+    if model == "qwen3-asr-flash-filetrans":
+        if len(file_urls) != 1:
+            raise ValueError(f"{model} requires exactly one file URL")
+        data: Dict[str, Any] = {"file_url": file_urls[0]}
+    else:
+        data = {"file_urls": list(file_urls)}
+    if context is not None:
+        data["context"] = list(context)
+    return data
 
 
 def _stream_file_frames(
@@ -136,6 +148,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -155,6 +168,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -173,6 +187,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -189,7 +204,7 @@ class TranscriptionJobs:
         """
         return self._jobs.create(
             model=model,
-            input=_input_for(file_urls),
+            input=_input_for(model, file_urls, context),
             parameters={} if parameters is None else parameters,
             resources=_phrase_resources(phrase_id),
             timeout=timeout,
@@ -492,6 +507,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -511,6 +527,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -529,6 +546,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -545,7 +563,7 @@ class AsyncTranscriptionJobs:
         """
         return await self._jobs.create(
             model=model,
-            input=_input_for(file_urls),
+            input=_input_for(model, file_urls, context),
             parameters={} if parameters is None else parameters,
             resources=_phrase_resources(phrase_id),
             timeout=timeout,
@@ -1084,6 +1102,7 @@ class Asr:
         model: str = "qwen-audio-3.1-asr-flash-filetrans",
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         submit_timeout: Optional[float] = None,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -1105,6 +1124,7 @@ class Asr:
             file_urls=file_urls,
             parameters=parameters,
             phrase_id=phrase_id,
+            context=context,
             timeout=submit_timeout,
             api_key=api_key,
             workspace=workspace,
@@ -1233,6 +1253,7 @@ class AsyncAsr:
         model: str = "qwen-audio-3.1-asr-flash-filetrans",
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         submit_timeout: Optional[float] = None,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -1254,6 +1275,7 @@ class AsyncAsr:
             file_urls=file_urls,
             parameters=parameters,
             phrase_id=phrase_id,
+            context=context,
             timeout=submit_timeout,
             api_key=api_key,
             workspace=workspace,
