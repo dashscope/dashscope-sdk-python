@@ -294,6 +294,8 @@ relying on `wait()` to raise. See
 [Types — raw responses & parsing](types.md#raw-responses-parsing) for
 how `strict_validation`, `raise_on_error` and `raw=True` interact.
 
+`client.jobs.fetch/list/wait` reads native `/tasks` without requiring the model resource that submitted the task. Use resource-specific `.jobs` for submission or cancellation. Compatible Batch, fine-tuning, and compression use separate APIs.
+
 ::: dashscope.resources._jobs.Job
 
 ::: dashscope.resources._jobs.JobResult
@@ -303,6 +305,10 @@ how `strict_validation`, `raise_on_error` and `raw=True` interact.
 ::: dashscope.resources._jobs.Jobs
 
 ::: dashscope.resources._jobs.AsyncJobs
+
+::: dashscope.resources._jobs.TaskQueries
+
+::: dashscope.resources._jobs.AsyncTaskQueries
 
 ## Batch Chat
 

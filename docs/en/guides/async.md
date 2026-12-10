@@ -31,9 +31,25 @@ asyncio.run(main())
 - For many independent requests, reuse the client and bound concurrency (for example, with `asyncio.Semaphore`). Unbounded fan-out can hit rate limits and exhaust the local connection pool.
 - Duplex voice WebSocket sessions (including Qwen Live) are **sync-only**. For async speech, choose supported HTTP operations, such as HTTP TTS or batch transcription. See the [audio guide](audio.md) and [client API](../reference/client.md).
 
+## Query async tasks across resources
+
+If you saved a task ID, you do not need to know which native resource submitted it. Query with the same region and workspace: `fetch` gets one snapshot, `list` returns a filtered page, and `wait` polls until the task finishes.
+
+```python
+async def inspect_tasks(client, task_id):
+    snapshot = await client.jobs.fetch(task_id)
+    page = await client.jobs.list(status="RUNNING", page_size=10)
+    print(snapshot.status, [task.task_id for task in page.tasks])
+    if not snapshot.finished and not snapshot.is_error:
+        snapshot = await client.jobs.wait(snapshot, timeout=300)
+    return snapshot
+```
+
+The synchronous `Client` has the same methods, without `await`. Submit or cancel through the original resource's `.jobs`. Compatible Batch, fine-tuning, and compression have their own query APIs.
+
 ## Use task notifications to reduce polling
 
-EventBridge can deliver completion events to a configured HTTP receiver or RocketMQ. This is not a `callback_url` argument to `jobs.create()`; the SDK does not configure event rules. Authenticate and deduplicate delivery, then match it to the task ID, region, and workspace saved at submission. Treat the notification as a wake-up signal. Use the original resource’s `jobs.fetch(saved_task_id)` with the submission client configuration; never take an endpoint or credentials from the event.
+EventBridge can deliver completion events to a configured HTTP receiver or RocketMQ. This is not a `callback_url` argument to `jobs.create()`; the SDK does not configure event rules. Authenticate and deduplicate delivery, then match it to the task ID, region, and workspace saved at submission. Treat the notification as a wake-up signal. Use `await client.jobs.fetch(saved_task_id)` with the submission client configuration; never take an endpoint or credentials from the event.
 
 This example inspects a saved JSON event without installing a message consumer or making network calls.
 

@@ -290,6 +290,8 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 与 `raw=True` 的关系见
 [类型——原始响应与解析](types.md#raw-responses-parsing)。
 
+`client.jobs.fetch/list/wait` 可查询原生 `/tasks` 任务，无需知道最初的模型资源。普通提交、取消仍使用原资源的 `.jobs`；兼容 Batch、模型调优和压缩任务不走此入口。
+
 ::: dashscope.resources._jobs.Job
 
 ::: dashscope.resources._jobs.JobResult
@@ -299,6 +301,10 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ::: dashscope.resources._jobs.Jobs
 
 ::: dashscope.resources._jobs.AsyncJobs
+
+::: dashscope.resources._jobs.TaskQueries
+
+::: dashscope.resources._jobs.AsyncTaskQueries
 
 ## Batch Chat
 

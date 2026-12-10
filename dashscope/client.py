@@ -16,6 +16,7 @@ import httpx
 
 from dashscope._config import Config, resolve_config
 from dashscope.protocols import ChatProtocol, get_protocol
+from dashscope.resources._jobs import AsyncTaskQueries, TaskQueries
 from dashscope.resources.apps import Apps, AsyncApps
 from dashscope.resources.audio import AsyncAudio, Audio
 from dashscope.resources.batch_chat import AsyncBatchChat, BatchChat
@@ -155,6 +156,7 @@ class Client:
         self.models = Models(self)
         self.images = Images(self)
         self.videos = Videos(self)
+        self.jobs = TaskQueries(self)
         self._audio = None
         self.fine_tunes = FineTunes(self)
         self.deployments = Deployments(self)
@@ -419,6 +421,7 @@ class AsyncClient:
         self.models = AsyncModels(self)
         self.images = AsyncImages(self)
         self.videos = AsyncVideos(self)
+        self.jobs = AsyncTaskQueries(self)
         self._audio = None
         self.fine_tunes = AsyncFineTunes(self)
         self.deployments = AsyncDeployments(self)
