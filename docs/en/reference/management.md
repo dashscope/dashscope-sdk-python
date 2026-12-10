@@ -8,6 +8,11 @@ ModelStudio `2026-02-10` RAM OpenAPI — signed with Alibaba Cloud
 AK/STS credentials (ACS3-HMAC-SHA256), not the DashScope API key used
 by the inference `Client`.
 
+It targets **backend services of ToB self-service business systems**:
+construct one client per tenant credential and query workspaces, API
+keys, billing and TokenPlan server-side, without logging into the
+Alibaba Cloud console.
+
 This revision is **read-only**: workspace / API-key / billing /
 TokenPlan reads. Write operations are high-risk and deferred.
 

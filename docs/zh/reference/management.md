@@ -7,6 +7,10 @@ description: "RAM 管控面 API 参考：ManagementClient、工作空间、API K
 **管控面**客户端 —— 使用阿里云 AK/STS 凭证签名
 （ACS3-HMAC-SHA256），而非推理 `Client` 使用的 DashScope API Key。
 
+面向 **ToB 自助业务系统的后端服务**：为每个租户凭证构造一个客户端，
+无需登录阿里云控制台，即可在服务端自助查询工作空间 / API Key / 账单 /
+TokenPlan。
+
 当前版本为**只读**：工作空间 / API Key / 账单 / TokenPlan 查询。
 写操作风险较高，暂缓提供。
 

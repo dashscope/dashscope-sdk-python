@@ -76,7 +76,13 @@ class ManagementConfig:
 
 
 class ManagementClient:
-    """Synchronous RAM management client (read-only)."""
+    """Synchronous RAM management client (read-only).
+
+    The ToB integration entry point for backend services of self-service
+    business systems: construct one client per tenant credential and read
+    workspace / API-key / billing / TokenPlan state server-side, without
+    logging into the aliyun console.
+    """
 
     def __init__(
         self,
@@ -185,7 +191,13 @@ class ManagementClient:
 
 
 class AsyncManagementClient:
-    """Asynchronous RAM management client (read-only)."""
+    """Asynchronous RAM management client (read-only).
+
+    The ToB integration entry point for backend services of self-service
+    business systems: construct one client per tenant credential and read
+    workspace / API-key / billing / TokenPlan state server-side, without
+    logging into the aliyun console.
+    """
 
     def __init__(
         self,
