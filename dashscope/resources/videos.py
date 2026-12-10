@@ -74,11 +74,16 @@ MEDIA_MODEL_PREFIXES = (
     "happyhorse-1.0-i2v",
     "happyhorse-1.1-i2v",
     "happywan",
+    "wan3.0-video",
 )
+_VIDU_IMAGE_TO_VIDEO = "vidu/viduq2-pro-fast_img2video"
+_MEDIA_OPTIONAL_PREFIXES = ("happywan", "wan3.0-video")
 
 
 def _uses_media_protocol(model: str) -> bool:
-    return model.startswith(MEDIA_MODEL_PREFIXES)
+    return model == _VIDU_IMAGE_TO_VIDEO or model.startswith(
+        MEDIA_MODEL_PREFIXES,
+    )
 
 
 def _uses_animate_service(model: str) -> bool:
@@ -145,12 +150,16 @@ def _upload_inputs(
 def _media_input(model, image_url, media, extra_input):
     items = [dict(item) for item in media or []]
     if image_url is not None:
-        if any(item.get("type") == "first_frame" for item in items):
-            raise ValueError("image_url duplicates a first_frame media item")
-        items.insert(0, {"type": "first_frame", "url": image_url})
+        kind = "image" if model == _VIDU_IMAGE_TO_VIDEO else "first_frame"
+        if any(item.get("type") == kind for item in items):
+            article = "an" if kind == "image" else "a"
+            raise ValueError(
+                f"image_url duplicates {article} {kind} media item",
+            )
+        items.insert(0, {"type": kind, "url": image_url})
     if (
         not items
-        and not model.startswith("happywan")
+        and not model.startswith(_MEDIA_OPTIONAL_PREFIXES)
         and not (extra_input or {}).get("media")
     ):
         raise ValueError(

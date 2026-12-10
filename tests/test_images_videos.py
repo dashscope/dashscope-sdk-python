@@ -1133,3 +1133,59 @@ async def test_sync_image_generation_preserves_http_error(
         await client.aclose()
     else:
         client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_wan3_and_vidu_use_distinct_media_types(asynchronous):
+    first = "https://assets.test/first.png"
+    tail = {"type": "last_frame", "url": "https://assets.test/last.png"}
+    reference = {"type": "reference_image", "url": first}
+    calls = []
+
+    def handler(request):
+        assert request.url.path == VIDEO_PATH
+        assert request.headers["x-dashscope-async"] == "enable"
+        calls.append(json.loads(request.content)["input"])
+        return httpx.Response(200, json=_task_body("PENDING"))
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler)
+    try:
+        for kwargs in (
+            {
+                "model": "wan3.0-video-prime",
+                "image_url": first,
+                "media": [tail],
+            },
+            {"model": "vidu/viduq2-pro-fast_img2video", "image_url": first},
+            {"model": "wan3.0-video", "prompt": "text only"},
+            {
+                "model": "wan3.0-video",
+                "prompt": "use reference",
+                "media": [reference],
+            },
+        ):
+            job = client.videos.jobs.create(**kwargs)
+            if asynchronous:
+                job = await job
+            assert job.task_id == "task-1"
+        with pytest.raises(ValueError, match="duplicates an image media item"):
+            job = client.videos.jobs.create(
+                model="vidu/viduq2-pro-fast_img2video",
+                image_url=first,
+                media=[{"type": "image", "url": first}],
+            )
+            if asynchronous:
+                await job
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()
+    assert calls == [
+        {"media": [{"type": "first_frame", "url": first}, tail]},
+        {"media": [{"type": "image", "url": first}]},
+        {"prompt": "text only"},
+        {"prompt": "use reference", "media": [reference]},
+    ]

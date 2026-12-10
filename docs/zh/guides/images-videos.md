@@ -13,6 +13,7 @@ description: "生成图像和视频，保存任务 ID 并恢复轮询，避免�
 ### 模型路由
 
 - HappyHorse 1.0/1.1 图生视频和 HappyWan：`image_url=` 是 `media` 首帧的简写；需要尾帧或参考音视频时传显式 `media`。HappyWan 使用业务空间专属域名；指定 `parameters={"return_last_frame": True}` 后，可从 `job.last_frame_url` 读取返回的尾帧。
+- 万相 3.0（`wan3.0-video` / `wan3.0-video-prime`）的 `image_url=` 映射为 `first_frame`，可在 `media=` 里附加 `last_frame`，也支持纯文本。Vidu `vidu/viduq2-pro-fast_img2video` 的同一简写映射为 `image`，不要传 `first_frame`。
 - 千问图像生成与编辑：`images.generate()` 直接返回结果；需要任务 ID 时用 `images.jobs.create()`。Vidu 官方模型 `vidu/vidu-image_reference2image` 的 `generate()` 则会提交再轮询。两者都使用 `image_urls=` 传参考图。
 - 千问图像翻译、万相 2.5 / 早期图像编辑和擦除补全走独立编辑路由。用 `image_urls=` 传输入图，语言、遮罩等专用字段用 `extra_input=`；`qwen-mt-image-2.0` 的 `generate()` 直接返回，旧版 `qwen-mt-image` 则提交并轮询；两者都可以用 `jobs.create()` 获取任务 ID。
 - 万相图生动作、视频换人、数字人和 VideoRetalk 沿用 `videos.jobs.create()`，音视频素材放入 `extra_input` 的 `audio_url` / `video_url`。VideoRetalk 可用 `image_url=` 指定参考人脸。数字人图像检测使用独立的 `videos.detect_face(image_url)`，不创建任务。
