@@ -70,6 +70,10 @@ Each section lists the sync and async classes and their response models.
 
 ::: dashscope.resources.images.AsyncImageJobs
 
+::: dashscope.resources.images.OpenAIImage
+
+::: dashscope.resources.images.OpenAIImageResponse
+
 ## Videos
 
 `client.videos` — video generation jobs.

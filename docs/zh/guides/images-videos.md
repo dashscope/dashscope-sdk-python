@@ -38,3 +38,9 @@ with Client() as client:
 后台任务提交后立即保存任务 ID。本地轮询中断不等于云端停止生成，先查原任务，不要直接重提。确认 `succeeded` 再取结果（图像用 `image_urls`，视频用 `video_url`）；需要长期留存时将产物下载到自己的存储。
 
 [图像示例](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/images.py)和[视频示例](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/videos.py)均演示两种方式，运行完整脚本会提交多个云端任务。任务与输出类型见[资源 API](../reference/resources.md)。
+
+## OpenAI 兼容图像生成和编辑
+
+`client.images.generate_openai(model="qwen-image-3.0-pro", prompt="水墨山村", response_format="url")` 调用 `/images/generations`，从 `result.data` 读取结果；`AsyncClient` 提供同名异步方法。传 `image=`（HTTP(S) URL 或图像 data URI）可编辑参考图，不会读本地文件。`response_format="b64_json"` 返回 Base64 字符串；`extra_body` 可传 `watermark` 等百炼扩展。该方法不返回任务、不默认重试；原生 `images.generate()` 和 `images.jobs` 不变。
+
+默认使用工作空间的 `/compatible-mode/v1` 根地址。若显式设置 `base_url`，请提供兼容接口的完整根地址。

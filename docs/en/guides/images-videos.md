@@ -38,3 +38,9 @@ with Client() as client:
 For background jobs, persist the task ID immediately. A local poll interruption does not mean the service stopped generating; inspect that task instead of resubmitting. Check `succeeded` before reading the result (`image_urls` for images, `video_url` for videos), and download it if you need to retain it independently of the service URL.
 
 Run [images.py](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/images.py) or [videos.py](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/image_video_synthesis/videos.py) for both flows; each full script submits more than one cloud task. See [resource API](../reference/resources.md) for task and output types.
+
+## OpenAI-compatible image generation and editing
+
+`client.images.generate_openai(model="qwen-image-3.0-pro", prompt="Ink-painted village", response_format="url")` calls `/images/generations` and returns results in `result.data`. The same method on `AsyncClient` is awaitable. Edit a reference with `image=` (HTTP(S) URL or image data URI); the SDK does not read local files here. Use `response_format="b64_json"` for base64 output and `extra_body` for Model Studio extensions such as `watermark`. This method returns no task ID and does not retry by default. Native `images.generate()` and `images.jobs` are unchanged.
+
+The default is the workspace's `/compatible-mode/v1` root. If you set `base_url` explicitly, use the full compatible service root.

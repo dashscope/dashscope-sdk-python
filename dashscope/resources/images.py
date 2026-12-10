@@ -38,6 +38,12 @@ from typing import (
     overload,
 )
 
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict
+
+from dashscope._config import compatible_mode_base_url
+from dashscope.resources._compatible import parse_compatible
 from dashscope.resources._blocking import run_blocking
 from dashscope.resources._jobs import (
     DEFAULT_MAX_INTERVAL,
@@ -54,16 +60,23 @@ from dashscope.resources._oss import (
     upload_media_value,
 )
 from dashscope.transport._options import request_options
-from dashscope.types.common import response_body, with_headers
+from dashscope.transport._response import APIResponse
+from dashscope.types.common import (
+    ResponseBase,
+    Usage,
+    response_body,
+    with_headers,
+)
 
 if TYPE_CHECKING:
     import httpx
 
-    from dashscope.transport._response import APIResponse
 
 __all__ = [
     "AsyncImages",
     "Images",
+    "OpenAIImage",
+    "OpenAIImageResponse",
 ]
 
 SERVICE = "aigc/text2image/image-synthesis"
@@ -86,6 +99,79 @@ MULTIMODAL_MODEL_PREFIXES = (
     "qwen-image",
     "z-image",
 )
+
+
+class OpenAIImage(BaseModel):
+    """An image returned as a URL or a base64 string, without downloading it."""
+
+    model_config = ConfigDict(extra="allow")
+
+    url: Optional[str] = None
+    b64_json: Optional[str] = None
+
+
+class OpenAIImageResponse(ResponseBase):
+    """OpenAI-compatible image response (`data`, not a DashScope task)."""
+
+    created: Optional[int] = None
+    data: List[OpenAIImage] = []
+    usage: Optional[Usage] = None
+
+
+def _is_openai_image_source(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    if value.startswith("data:image/"):
+        header, comma, payload = value.partition(",")
+        return bool(comma and payload and header.endswith(";base64"))
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return False
+    return bool(
+        url.scheme in ("http", "https")
+        and url.hostname
+        and url.username is None,
+    )
+
+
+def _openai_image_body(
+    model,
+    prompt,
+    image,
+    n,
+    size,
+    response_format,
+    extra_body,
+) -> Dict[str, Any]:
+    body = dict(extra_body or {})
+    for key, value in (
+        ("image", image),
+        ("n", n),
+        ("size", size),
+        ("response_format", response_format),
+    ):
+        if value is not None:
+            body[key] = value
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("prompt must be a non-empty string")
+    if "image" in body:
+        source = body["image"]
+        sources = source if isinstance(source, list) else [source]
+        if not sources or not all(
+            _is_openai_image_source(item) for item in sources
+        ):
+            raise ValueError(
+                "image must contain HTTP(S) URLs or base64 image data URIs",
+            )
+    if "n" in body and (type(body["n"]) is not int or not 1 <= body["n"] <= 6):
+        raise ValueError("n must be an integer from 1 to 6")
+    if "response_format" in body and body["response_format"] not in (
+        "url",
+        "b64_json",
+    ):
+        raise ValueError("response_format must be url or b64_json")
+    return {**body, "model": model, "prompt": prompt}
 
 
 def _uses_multimodal_protocol(model: str) -> bool:
@@ -840,6 +926,58 @@ class Images:
         self._client = client
         self.jobs = ImageJobs(client)
 
+    def generate_openai(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        image: Optional[Union[str, List[str]]] = None,
+        n: Optional[int] = None,
+        size: Optional[str] = None,
+        response_format: Optional[Literal["url", "b64_json"]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        max_retries: int = 0,
+        raw: bool = False,
+    ) -> Union[OpenAIImageResponse, APIResponse]:
+        """Generate or edit via compatible mode; no task polling or local uploads.
+
+        Pass Model Studio extensions such as ``negative_prompt`` or
+        ``watermark`` in ``extra_body``. The SDK does not retry by default:
+        a failure after submission can leave the generation outcome unknown.
+        """
+        config = self._client.config
+        response = self._client.transport.request(
+            "POST",
+            "/images/generations",
+            json=_openai_image_body(
+                model,
+                prompt,
+                image,
+                n,
+                size,
+                response_format,
+                extra_body,
+            ),
+            base_url=compatible_mode_base_url(
+                config.workspace,
+                config.region,
+                config.configured_base_url,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(extra_headers, max_retries=max_retries),
+            follow_redirects=False,
+        )
+        if raw:
+            return APIResponse(response, client=self._client)
+        return parse_compatible(self._client, response, OpenAIImageResponse)
+
     def generate(
         self,
         *,
@@ -1387,6 +1525,58 @@ class AsyncImages:
     def __init__(self, client) -> None:
         self._client = client
         self.jobs = AsyncImageJobs(client)
+
+    async def generate_openai(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        image: Optional[Union[str, List[str]]] = None,
+        n: Optional[int] = None,
+        size: Optional[str] = None,
+        response_format: Optional[Literal["url", "b64_json"]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        max_retries: int = 0,
+        raw: bool = False,
+    ) -> Union[OpenAIImageResponse, APIResponse]:
+        """Generate or edit via compatible mode; no task polling or local uploads.
+
+        Pass Model Studio extensions such as ``negative_prompt`` or
+        ``watermark`` in ``extra_body``. The SDK does not retry by default:
+        a failure after submission can leave the generation outcome unknown.
+        """
+        config = self._client.config
+        response = await self._client.transport.request(
+            "POST",
+            "/images/generations",
+            json=_openai_image_body(
+                model,
+                prompt,
+                image,
+                n,
+                size,
+                response_format,
+                extra_body,
+            ),
+            base_url=compatible_mode_base_url(
+                config.workspace,
+                config.region,
+                config.configured_base_url,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(extra_headers, max_retries=max_retries),
+            follow_redirects=False,
+        )
+        if raw:
+            return APIResponse(response, client=self._client)
+        return parse_compatible(self._client, response, OpenAIImageResponse)
 
     async def generate(
         self,

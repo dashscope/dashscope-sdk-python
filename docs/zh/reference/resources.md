@@ -70,6 +70,10 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 ::: dashscope.resources.images.AsyncImageJobs
 
+::: dashscope.resources.images.OpenAIImage
+
+::: dashscope.resources.images.OpenAIImageResponse
+
 ## 视频（Videos）
 
 `client.videos` —— 视频生成任务。
