@@ -18,6 +18,15 @@ description: "按任务选择 HTTP 或 WebSocket，完成语音合成、识别�
 
 音频生成（`qwen-audio-3.1-tts-next`）使用 `client.audio.tts.http.generate(text_prompt=...)`，不传 TTS 的 `voice`。可传 `references=[{"audio_url": "..."}]` 或音频 data URI；结果的 `audio_url` 和 `audio_duration` 分别是临时下载地址和时长。同步与异步客户端均支持。
 
+## 非实时音视频翻译
+
+`qwen3-livetranslate-flash` 复用 `Client(protocol="openai").chat.completions.create(stream=True)`；不是 WebSocket、WebRTC 或 `/tasks`。传一条用户消息，内容为 `input_audio`（含 `format`）或 `video_url`。在 `extra_body` 中设置 `translation_options` 与 `modalities`。需要音频时，再传 `audio={"voice": "Cherry", "format": "wav"}`，逐个读取 `chunk.delta.audio["data"]` 中的 Base64 片段；用量帧没有 `delta`。本示例仅统计音频分片，不会落盘。
+
+??? example "完整示例（需要公网素材 URL）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/audio/translate_media.py"
+    ```
+
 ## 连接前先检查
 
 - 音频格式、采样率、声道数须符合模型要求。先用一小段录音验证，再接入麦克风或连续播放。

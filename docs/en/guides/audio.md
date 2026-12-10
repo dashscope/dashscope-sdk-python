@@ -18,6 +18,15 @@ Pick a transport by what the application needs to send and receive, not just by 
 
 Use `client.audio.tts.http.generate(text_prompt=...)` for `qwen-audio-3.1-tts-next`. It takes an audio prompt, not the TTS `voice` argument. Optional `references` contain audio URLs or audio data URIs. Read `audio_url` and `audio_duration` from the result; both clients support this non-streaming method.
 
+## Translate recorded audio or video
+
+`qwen3-livetranslate-flash` uses `Client(protocol="openai").chat.completions.create(stream=True)`, not WebSocket, WebRTC, or `/tasks`. Send a single user message with `input_audio` (including its `format`) or `video_url`. Put `translation_options` and `modalities` in `extra_body`. For WAV audio, also pass `audio={"voice": "Cherry", "format": "wav"}` and read each `chunk.delta.audio["data"]` base64 fragment. Usage-only frames have no `delta`. This example counts audio fragments without writing files.
+
+??? example "Full example (requires a public media URL)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/audio/translate_media.py"
+    ```
+
 ## Before connecting
 
 - Match the model's format, sample rate, and channel count. Verify with a small recording before adding a microphone or continuous playback.
