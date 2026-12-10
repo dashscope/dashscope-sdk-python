@@ -1189,3 +1189,51 @@ async def test_wan3_and_vidu_use_distinct_media_types(asynchronous):
         {"prompt": "text only"},
         {"prompt": "use reference", "media": [reference]},
     ]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_pixverse_v6_video_input_contracts(asynchronous):
+    first = "https://assets.test/first.png"
+    last = {"type": "last_frame", "url": "https://assets.test/last.png"}
+    image = {"type": "image_url", "url": first}
+    other = {"type": "image_url", "url": "https://assets.test/second.png"}
+    seen = []
+
+    def handler(request):
+        assert request.url.path == VIDEO_PATH
+        assert request.headers["x-dashscope-async"] == "enable"
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json=_task_body("PENDING"))
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler)
+    cases = [
+        (
+            "t2v",
+            {"prompt": "Pan across a garden"},
+            {"prompt": "Pan across a garden"},
+        ),
+        ("it2v", {"image_url": first}, {"media": [image]}),
+        (
+            "kf2v",
+            {"image_url": first, "media": [last]},
+            {"media": [{"type": "first_frame", "url": first}, last]},
+        ),
+        ("r2v", {"media": [image, other]}, {"media": [image, other]}),
+    ]
+    try:
+        for mode, inputs, expected in cases:
+            model = f"pixverse/pixverse-v6-{mode}"
+            job = client.videos.jobs.create(model=model, **inputs)
+            if asynchronous:
+                job = await job
+            assert job.task_id == "task-1"
+            assert seen[-1]["model"] == model
+            assert seen[-1]["input"] == expected
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()
+    assert len(seen) == len(cases)

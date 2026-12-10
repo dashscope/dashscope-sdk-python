@@ -76,12 +76,17 @@ MEDIA_MODEL_PREFIXES = (
     "happywan",
     "wan3.0-video",
 )
-_VIDU_IMAGE_TO_VIDEO = "vidu/viduq2-pro-fast_img2video"
+_IMAGE_MEDIA_TYPES = {
+    "vidu/viduq2-pro-fast_img2video": "image",
+    "pixverse/pixverse-v6-it2v": "image_url",
+    "pixverse/pixverse-v6-kf2v": "first_frame",
+    "pixverse/pixverse-v6-r2v": "image_url",
+}
 _MEDIA_OPTIONAL_PREFIXES = ("happywan", "wan3.0-video")
 
 
 def _uses_media_protocol(model: str) -> bool:
-    return model == _VIDU_IMAGE_TO_VIDEO or model.startswith(
+    return model in _IMAGE_MEDIA_TYPES or model.startswith(
         MEDIA_MODEL_PREFIXES,
     )
 
@@ -150,9 +155,9 @@ def _upload_inputs(
 def _media_input(model, image_url, media, extra_input):
     items = [dict(item) for item in media or []]
     if image_url is not None:
-        kind = "image" if model == _VIDU_IMAGE_TO_VIDEO else "first_frame"
+        kind = _IMAGE_MEDIA_TYPES.get(model, "first_frame")
         if any(item.get("type") == kind for item in items):
-            article = "an" if kind == "image" else "a"
+            article = "an" if kind in ("image", "image_url") else "a"
             raise ValueError(
                 f"image_url duplicates {article} {kind} media item",
             )
