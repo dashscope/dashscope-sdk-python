@@ -55,3 +55,23 @@ with Client() as client:
     ```python
     --8<-- "examples/01_atomic_capabilities/text_generation/deep_research.py"
     ```
+
+## 使用通义模型识别意图
+
+`tongyi-intent-detect-v3` 走 OpenAI 兼容 Chat Completions。在系统消息中描述意图识别要求和允许的工具或类别。模型可能把 `<tool_call>` 等标签作为**文本**放在消息内容里，不是 Chat 的结构化 `tool_calls`。应用应将其视为不可信输出，先用白名单和参数结构校验，再决定是否执行后续操作。
+
+```python
+from dashscope import Client
+
+with Client(protocol="openai") as client:
+    result = client.chat.completions.create(
+        model="tongyi-intent-detect-v3",
+        messages=[
+            {"role": "system", "content": "将请求分为账单或技术类。Response in INTENT_MODE."},
+            {"role": "user", "content": "我的文件上传失败了。"},
+        ],
+    )
+    print(result.choices[0].message.content)
+```
+
+`AsyncClient` 使用相同参数并加 `await`。旧模型 `opennlu-v1` 仍走独立的兼容入口 `dashscope.Understanding.call(...)`，不是这个 Chat 模型，也不走 `client.decision`。

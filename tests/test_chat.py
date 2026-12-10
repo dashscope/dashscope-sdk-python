@@ -1678,3 +1678,45 @@ def test_async_stream_cumulative_matches_sync(merge, server_cumulative):
     )
     assert async_stream.cumulative == sync.cumulative
     assert async_stream.cumulative == (merge or server_cumulative)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_openai_intent_detection_preserves_tagged_text(asynchronous):
+    text = '<tool_call>{"name":"classify","arguments":{"kind":"technical"}}</tool_call>'
+    messages = [
+        {
+            "role": "system",
+            "content": "Classify as billing or technical. Response in INTENT_MODE.",
+        },
+        {"role": "user", "content": "My upload failed."},
+    ]
+
+    def handler(request):
+        assert request.url.path == OPENAI_PATH
+        body = json.loads(request.content)
+        assert body["model"] == "tongyi-intent-detect-v3"
+        assert body["messages"] == messages
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"role": "assistant", "content": text}},
+                ],
+            },
+        )
+
+    if asynchronous:
+        async with _make_async_client(handler, protocol="openai") as client:
+            result = await client.chat.completions.create(
+                model="tongyi-intent-detect-v3",
+                messages=messages,
+            )
+    else:
+        with _make_client(handler, protocol="openai") as client:
+            result = client.chat.completions.create(
+                model="tongyi-intent-detect-v3",
+                messages=messages,
+            )
+    assert result.choices[0].message.content == text
+    assert not result.choices[0].message.tool_calls
