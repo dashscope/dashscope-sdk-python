@@ -96,6 +96,20 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 `client.models` —— 模型目录。
 
+`client.models.limits` 与 `client.models.permissions` 是限定在当前 API Key 所在工作
+空间的**数据面**查询：`limits.get(model)` 返回模型配额，
+`permissions.get(model, authorization_scope="AUTHORIZED")` 返回已授权标记
+（默认 AUTHORIZABLE 列出的是*可*授权的模型），`Models.is_available(model)`
+只查当前客户端所在地域的目录。它们与其他资源一样使用 DashScope API Key 鉴权。
+账号层面的问题——有哪些工作空间、签发了哪些 Key——属于管控面
+（`dashscope.management.ManagementClient`，RAM 凭证）；见
+[管控面（RAM OpenAPI）](management.md)。
+
+??? example "完整可运行示例：model_limits.py（自动同步）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/models/model_limits.py"
+    ```
+
 ::: dashscope.resources.models.Models
 
 ::: dashscope.resources.models.AsyncModels
@@ -103,6 +117,34 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ::: dashscope.resources.models.Model
 
 ::: dashscope.resources.models.ModelList
+
+::: dashscope.resources.models.ModelPrice
+
+::: dashscope.resources.models.ModelPriceRange
+
+::: dashscope.resources.models.InferenceMetadata
+
+::: dashscope.resources.models.ModelInfo
+
+::: dashscope.resources.models.RateLimit
+
+::: dashscope.resources.models.ModelQuota
+
+::: dashscope.resources.models.QuotaList
+
+::: dashscope.resources.models.PermissionDetail
+
+::: dashscope.resources.models.ModelPermission
+
+::: dashscope.resources.models.PermissionList
+
+::: dashscope.resources.models.ModelLimits
+
+::: dashscope.resources.models.AsyncModelLimits
+
+::: dashscope.resources.models.ModelPermissions
+
+::: dashscope.resources.models.AsyncModelPermissions
 
 ## 微调（Fine-tunes）
 
@@ -123,6 +165,10 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ## 部署（Deployments）
 
 `client.deployments` —— 模型部署。
+
+!!! note "PTU 已延后"
+    传入 `plan="ptu"`、`ptu_capacity` 或 `pre_paid_info`（直接传或通过
+    `extra_body`）会抛出 `ValueError`：本版本不提供 PTU 吞吐预留。
 
 ::: dashscope.resources.deployments.Deployments
 
@@ -243,3 +289,137 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ::: dashscope.resources._jobs.Jobs
 
 ::: dashscope.resources._jobs.AsyncJobs
+
+## Batch Chat
+
+??? example "完整可运行示例：batch_chat.py（自动同步）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/batch/batch_chat.py"
+    ```
+
+::: dashscope.resources.batch_chat.BatchChatCompletions
+
+::: dashscope.resources.batch_chat.AsyncBatchChatCompletions
+
+::: dashscope.resources.batch_chat.BatchChat
+
+::: dashscope.resources.batch_chat.AsyncBatchChat
+
+## Batches
+
+??? example "完整可运行示例：batch_jobs.py（自动同步）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/batch/batch_jobs.py"
+    ```
+
+::: dashscope.resources.batches.BatchFile
+
+::: dashscope.resources.batches.RequestCounts
+
+::: dashscope.resources.batches.BatchErrorItem
+
+::: dashscope.resources.batches.BatchErrors
+
+::: dashscope.resources.batches.Batch
+
+::: dashscope.resources.batches.BatchFileList
+
+::: dashscope.resources.batches.BatchList
+
+::: dashscope.resources.batches.FileDeletion
+
+::: dashscope.resources.batches.FileContent
+
+::: dashscope.resources.batches.BatchFiles
+
+::: dashscope.resources.batches.AsyncBatchFiles
+
+::: dashscope.resources.batches.Batches
+
+::: dashscope.resources.batches.AsyncBatches
+
+## Conversations
+
+??? example "完整可运行示例：conversations.py（自动同步）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/responses/conversations.py"
+    ```
+
+::: dashscope.resources.conversations.ConversationItemList
+
+::: dashscope.resources.conversations.ConversationItems
+
+::: dashscope.resources.conversations.AsyncConversationItems
+
+::: dashscope.resources.conversations.Conversations
+
+::: dashscope.resources.conversations.AsyncConversations
+
+## Fine Tunes Compress
+
+??? example "完整可运行示例：compress.py（自动同步）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/fine_tuning/compress.py"
+    ```
+
+::: dashscope.resources.fine_tunes_compress.CompressError
+
+::: dashscope.resources.fine_tunes_compress.CompressJob
+
+::: dashscope.resources.fine_tunes_compress.CompressJobList
+
+::: dashscope.resources.fine_tunes_compress.CompressHyperParameter
+
+::: dashscope.resources.fine_tunes_compress.CompressTemplate
+
+::: dashscope.resources.fine_tunes_compress.CompressCustomModel
+
+::: dashscope.resources.fine_tunes_compress.CompressTemplateList
+
+::: dashscope.resources.fine_tunes_compress.CompressTemplates
+
+::: dashscope.resources.fine_tunes_compress.CompressJobs
+
+::: dashscope.resources.fine_tunes_compress.Compress
+
+::: dashscope.resources.fine_tunes_compress.AsyncCompressTemplates
+
+::: dashscope.resources.fine_tunes_compress.AsyncCompressJobs
+
+::: dashscope.resources.fine_tunes_compress.AsyncCompress
+
+## Messages
+
+??? example "完整可运行示例：anthropic_messages.py（自动同步）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/messages/anthropic_messages.py"
+    ```
+
+::: dashscope.resources.messages.MessageStream
+
+::: dashscope.resources.messages.AsyncMessageStream
+
+::: dashscope.resources.messages.Messages
+
+::: dashscope.resources.messages.AsyncMessages
+
+## Responses
+
+??? example "完整可运行示例：responses.py（自动同步）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/responses/responses.py"
+    ```
+
+::: dashscope.resources.responses.InputItemList
+
+::: dashscope.resources.responses.ResponseStream
+
+::: dashscope.resources.responses.AsyncResponseStream
+
+::: dashscope.resources.responses.InputItems
+
+::: dashscope.resources.responses.AsyncInputItems
+
+::: dashscope.resources.responses.Responses
+
+::: dashscope.resources.responses.AsyncResponses

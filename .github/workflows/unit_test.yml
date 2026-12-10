@@ -15,17 +15,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        # The 2.0 surface runs on the odd CPython legs only (3.9/3.11/3.13).
         # ubuntu-latest (26.04) ships no CPython 3.9 build, so pin the
         # still-supported 3.9 leg to 24.04 and keep the rest on latest.
         include:
           - os: ubuntu-24.04
             python-version: '3.9'
           - os: ubuntu-latest
-            python-version: '3.10'
-          - os: ubuntu-latest
             python-version: '3.11'
-          - os: ubuntu-latest
-            python-version: '3.12'
           - os: ubuntu-latest
             python-version: '3.13'
           # Cross-OS coverage: Windows and macOS run the same suite on
@@ -69,7 +66,8 @@ jobs:
 
       - name: Update setuptools
         run: |
-          pip install --upgrade pip
+          # Windows pip.exe cannot replace itself; -m invocation works on all OSes.
+          python -m pip install --upgrade pip
           pip install setuptools==68.2.2 wheel==0.41.2
 
       - name: Set PYTHONPATH

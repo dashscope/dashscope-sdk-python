@@ -108,6 +108,13 @@ examples/
 | `fine_tuning/fine_tunes.py` | 微调任务：list / get、create / wait / delete（取消注释即可运行） |
 | `fine_tuning/reinforcement_learning.py` | 智能体 RL：任务 list / get；注册函数 -> 上传数据 -> create / wait / delete（取消注释即可运行） |
 | `models/models.py` | 模型列表与详情 |
+| `models/model_limits.py` | 模型限额与授权：只读查询当前地域 / 工作空间的配额与授权状态 |
+| `batch/batch_jobs.py` | Batch 批量（文件输入）：列出批量文件 / 任务；完整的上传 -> 创建 -> 等待 -> 下载流程（取消注释即可运行） |
+| `batch/batch_chat.py` | Batch Chat：走批量网关排队、同步返回的折扣单请求对话 |
+| `responses/responses.py` | Responses API：可存储响应、通过 `previous_response_id` 多轮、SSE 流式 |
+| `responses/conversations.py` | Conversations：Responses API 的服务端历史 |
+| `messages/anthropic_messages.py` | Anthropic Messages：通过 `client.messages` 使用原生类型化内容块与 SSE 流式 |
+| `fine_tuning/compress.py` | 模型压缩（量化）：列出模板；压缩任务生命周期（取消注释即可运行） |
 
 ## 02_advanced_engineering —— 进阶工程
 
@@ -116,6 +123,8 @@ examples/
 | `local_mock_debugging.py` | 注入 `httpx.MockTransport`，零成本离线跑通成功路径与错误路径（400 / 限流 / 内容安全）；把 `_mock_client()` 换成 `dashscope.Client()` 即可打真实网关 | 否 |
 | `client_side_cache.py` | 客户端语义缓存：向量 + 余弦相似度捕获重复/近似问题，命中即直接返回不调模型，直接省 token | 是（仅缓存未命中时） |
 | `circuit_breaker_retry.py` | 熔断器 + 多地域容灾：在 SDK 内置的 Retry-After 退避之上，按地域 CLOSED/OPEN/HALF_OPEN 熔断并自动切换；演示用 mock transport（主地域 503、副地域 200），离线可运行 | 否 |
+| `management_client.py` | 管控面：通过 `ManagementClient` 只读查询 RAM OpenAPI（工作空间 / API Key / 账单 / TokenPlan）。需 `pip install 'dashscope[management]'` 与阿里云 AK/STS 凭证——不是 DashScope API Key | 是 |
+| `region_router.py` | 跨地域发现：基于显式提供的分地域 `Client`，通过 `RegionRouter` 查询哪些地域提供某模型。仅做发现——不做推理路由、不自动回退 | 是 |
 
 ## 03_agent_recipes —— Agent 配方
 
