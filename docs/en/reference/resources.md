@@ -28,7 +28,7 @@ Each section lists the sync and async classes and their response models.
 
 ## Multimodal
 
-`client.multimodal` — multimodal chat and embeddings.
+`client.multimodal` — multimodal chat and embeddings. The native multimodal API uses `client.multimodal.chat.create(...)` directly; there is no `completions` layer here as there is in `client.chat.completions`. `AsyncClient` uses the same names.
 
 ::: dashscope.resources.multimodal.Multimodal
 
@@ -230,7 +230,7 @@ credentials); see [Management (RAM OpenAPI)](management.md).
 
 ## TingWu
 
-`client.tingwu` — meeting transcription and analysis.
+`client.tingwu` — meeting transcription and analysis. `client.tingwu.create(...)` is an alias of `client.tingwu.call(...)` for offline requests, also available on `AsyncClient`. The realtime API is unchanged.
 
 ::: dashscope.resources.tingwu.TingWu
 

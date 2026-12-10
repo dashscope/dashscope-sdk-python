@@ -28,7 +28,7 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 ## 多模态（Multimodal）
 
-`client.multimodal` —— 多模态对话与向量嵌入。
+`client.multimodal` —— 多模态对话与向量嵌入。原生多模态 API 直接使用 `client.multimodal.chat.create(...)`；与 `client.chat.completions` 不同，这里没有 `completions` 层。`AsyncClient` 命名相同。
 
 ::: dashscope.resources.multimodal.Multimodal
 
@@ -229,6 +229,8 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ## 听悟（TingWu）
 
 `client.tingwu` —— 会议转写与分析。
+
+离线请求可用 `client.tingwu.create(...)`，它是 `client.tingwu.call(...)` 的别名；`AsyncClient` 同样支持。实时入口不变。
 
 ::: dashscope.resources.tingwu.TingWu
 
