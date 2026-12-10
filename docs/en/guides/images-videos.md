@@ -17,7 +17,9 @@ Use `client.images` or `client.videos` to **generate** media; use [multimodal ch
 - Qwen image translation, Wan 2.5 / older image editing, and erasure use a separate edit endpoint. Use `image_urls=` for input images and `extra_input=` for language or mask fields. `qwen-mt-image-2.0` returns directly from `generate()`; the older `qwen-mt-image` submits a task and polls. Use `jobs.create()` for a task ID with either model.
 - Wan Animate, video replacement, digital-human generation, and VideoRetalk use `videos.jobs.create()`, with `audio_url` or `video_url` in `extra_input` as applicable. For VideoRetalk, `image_url=` specifies the reference face. `videos.detect_face(image_url)` checks a digital-human input image without creating a task.
 
-??? example "HappyHorse text-to-video: submit once and save the task ID"
+The HappyHorse example defaults to text-to-video. For references, pass `--mode reference --reference-image <URL>` (repeat the flag to match `[Image 1]`, `[Image 2]`, and so on). For editing, pass `--mode edit --video-url <URL> --prompt "…"` and optionally add references. The example submits once, prints the task ID, and then polls.
+
+??? example "HappyHorse text-to-video, reference generation, and editing"
     ```python
     --8<-- "examples/01_atomic_capabilities/image_video_synthesis/happyhorse.py"
     ```

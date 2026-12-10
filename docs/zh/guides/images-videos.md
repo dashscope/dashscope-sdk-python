@@ -17,7 +17,9 @@ description: "生成图像和视频，保存任务 ID 并恢复轮询，避免�
 - 千问图像翻译、万相 2.5 / 早期图像编辑和擦除补全走独立编辑路由。用 `image_urls=` 传输入图，语言、遮罩等专用字段用 `extra_input=`；`qwen-mt-image-2.0` 的 `generate()` 直接返回，旧版 `qwen-mt-image` 则提交并轮询；两者都可以用 `jobs.create()` 获取任务 ID。
 - 万相图生动作、视频换人、数字人和 VideoRetalk 沿用 `videos.jobs.create()`，音视频素材放入 `extra_input` 的 `audio_url` / `video_url`。VideoRetalk 可用 `image_url=` 指定参考人脸。数字人图像检测使用独立的 `videos.detect_face(image_url)`，不创建任务。
 
-??? example "HappyHorse 文生视频：提交一次并保存任务 ID"
+HappyHorse 示例默认提交文生视频。参考生视频用 `--mode reference --reference-image <URL>`（可重复传图，顺序与 `[Image 1]` 等指代一致）；编辑用 `--mode edit --video-url <URL> --prompt "…"`，可附参考图。每次只提交一次，打印任务 ID 后再轮询。
+
+??? example "HappyHorse 文生、参考生视频和编辑"
     ```python
     --8<-- "examples/01_atomic_capabilities/image_video_synthesis/happyhorse.py"
     ```
