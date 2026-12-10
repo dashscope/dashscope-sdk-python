@@ -1041,3 +1041,48 @@ async def test_asr_transport_errors_are_not_suppressed(
             await client.aclose()
         else:
             client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    "task_id",
+    [
+        None,
+        "",
+        " ",
+        ".",
+        "..",
+        "../files/f",
+        "task/child",
+        "task%2fchild",
+        "task?x=1",
+        "task#fragment",
+        "task\n",
+        "https://other.test/tasks/id",
+    ],
+)
+@pytest.mark.asyncio
+async def test_task_ids_cannot_change_request_path(asynchronous, task_id):
+    def handler(_):
+        pytest.fail("invalid task ID must not reach the transport")
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler)
+    try:
+        for method in (
+            client.images.jobs.fetch,
+            client.videos.jobs.cancel,
+            client.embeddings.jobs.wait,
+        ):
+            with pytest.raises(
+                ValueError,
+                match="task_id must be a non-empty URL-safe identifier",
+            ):
+                result = method(task_id)
+                if asynchronous:
+                    await result
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()

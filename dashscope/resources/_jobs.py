@@ -12,6 +12,7 @@ backoff polling; resources mount them as ``jobs.create/fetch/wait``.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from typing import (
     TYPE_CHECKING,
@@ -317,6 +318,20 @@ class JobList(BasePage[Job]):
         )
 
 
+_TASK_ID_SEGMENT = re.compile(r"[A-Za-z0-9._~-]+")
+
+
+def _task_path(task_id: str) -> str:
+    """Require one opaque path segment; do not accept URLs or escapes."""
+    if (
+        not isinstance(task_id, str)
+        or task_id in (".", "..")
+        or not _TASK_ID_SEGMENT.fullmatch(task_id)
+    ):
+        raise ValueError("task_id must be a non-empty URL-safe identifier")
+    return f"/tasks/{task_id}"
+
+
 def _list_params(
     start_time: Optional[str],
     end_time: Optional[str],
@@ -444,7 +459,7 @@ class Jobs:
         """
         resp = self._client.transport.request_api(
             "GET",
-            f"/tasks/{task_id}",
+            _task_path(task_id),
             timeout=timeout,
             sdk_module=self._module,
             api_key=api_key,
@@ -483,7 +498,7 @@ class Jobs:
         """
         resp = self._client.transport.request_api(
             "POST",
-            f"/tasks/{task_id}/cancel",
+            _task_path(task_id) + "/cancel",
             timeout=timeout,
             sdk_module=self._module,
             api_key=api_key,
@@ -776,7 +791,7 @@ class AsyncJobs:
         """Async twin of :meth:`Jobs.fetch`."""
         resp = await self._client.transport.request_api(
             "GET",
-            f"/tasks/{task_id}",
+            _task_path(task_id),
             timeout=timeout,
             sdk_module=self._module,
             api_key=api_key,
@@ -810,7 +825,7 @@ class AsyncJobs:
         """Async twin of :meth:`Jobs.cancel`."""
         resp = await self._client.transport.request_api(
             "POST",
-            f"/tasks/{task_id}/cancel",
+            _task_path(task_id) + "/cancel",
             timeout=timeout,
             sdk_module=self._module,
             api_key=api_key,
