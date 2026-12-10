@@ -102,6 +102,8 @@ def _translate_part(part: Dict[str, Any]) -> Dict[str, Any]:
         _copy_cache_control(part, out)
         return out
     if part_type == "image":
+        if part.get("enable_rotate") is not None:
+            raise ValueError("image enable_rotate requires protocol='native'")
         return _image_part(part)
     if part_type == "audio":
         return _audio_part(part)
