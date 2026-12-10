@@ -22,6 +22,10 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 ::: dashscope.resources.embeddings.EmbeddingResponse
 
+::: dashscope.resources.embeddings.OpenAIEmbedding
+
+::: dashscope.resources.embeddings.OpenAIEmbeddingResponse
+
 ## 多模态（Multimodal）
 
 `client.multimodal` —— 多模态对话与向量嵌入。

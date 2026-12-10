@@ -22,6 +22,10 @@ Each section lists the sync and async classes and their response models.
 
 ::: dashscope.resources.embeddings.EmbeddingResponse
 
+::: dashscope.resources.embeddings.OpenAIEmbedding
+
+::: dashscope.resources.embeddings.OpenAIEmbeddingResponse
+
 ## Multimodal
 
 `client.multimodal` — multimodal chat and embeddings.

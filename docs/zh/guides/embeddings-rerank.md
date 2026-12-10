@@ -24,3 +24,9 @@ with Client() as client:
 建立索引和查询时使用相同的向量模型和维度。`item.index` 是本次传入的 `documents` 中的位置，不是全局文档 ID。大批输入已存成文件时，参阅[资源 API](../reference/resources.md)中的 `embeddings.jobs`。
 
 [RAG 示例](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/rag_expert_system.py)串起召回 → 重排 → 回答；独立能力脚本见[示例中心](../examples.md)。
+
+## OpenAI 兼容向量接口
+
+需要兼容模式时，使用 `client.embeddings.create_openai(model="text-embedding-v4", input=["待向量化的文本"], encoding_format="float")`，从 `result.data` 读取向量；`AsyncClient` 使用同名方法并 `await`。原生 `embeddings.create()` 仍从 `result.embeddings` 读取结果，不因 Chat 的 `protocol` 设置而改变。
+
+默认使用工作空间的 `/compatible-mode/v1`。如果显式配置 `base_url`，请传入兼容接口的完整根地址（例如代理的 `/v1` 或百炼的 `/compatible-mode/v1`）。编码和维度是否可用取决于所选模型。
