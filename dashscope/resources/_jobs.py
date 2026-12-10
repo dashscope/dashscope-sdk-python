@@ -193,6 +193,10 @@ class Job(ResponseBase):
             items = []
         if not items:
             items = _image_choices(output)
+        if not items:
+            url = output.get("image_url") or output.get("output_image_url")
+            if url:
+                items = [{"url": url}]
         return [
             parse_model(
                 JobResult,
@@ -210,7 +214,16 @@ class Job(ResponseBase):
 
     @property
     def video_url(self) -> Optional[str]:
-        return (self.output or {}).get("video_url")
+        output = self.output or {}
+        results = output.get("results")
+        return output.get("video_url") or (
+            results.get("video_url") if isinstance(results, dict) else None
+        )
+
+    @property
+    def last_frame_url(self) -> Optional[str]:
+        """Optional final frame returned by a successful video task."""
+        return (self.output or {}).get("last_frame_url")
 
     @property
     def result_url(self) -> Optional[str]:

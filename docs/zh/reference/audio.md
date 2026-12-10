@@ -30,6 +30,8 @@ description: "语音合成、识别、实时会话与音色定制 API 参考。"
 
 ::: dashscope.resources.audio.http_tts.AsyncHttpSynthesisStream
 
+::: dashscope.resources.audio.http_tts.AudioReference
+
 ## 语音识别（ASR）
 
 ::: dashscope.resources.audio.asr.Asr

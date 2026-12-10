@@ -78,6 +78,8 @@ Each section lists the sync and async classes and their response models.
 
 ::: dashscope.resources.videos.AsyncVideoJobs
 
+::: dashscope.resources.videos.FaceDetection
+
 ## Files
 
 `client.files` — file upload, listing and deletion.

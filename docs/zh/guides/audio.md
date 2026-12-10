@@ -16,6 +16,8 @@ description: "按任务选择 HTTP 或 WebSocket，完成语音合成、识别�
 
 `audio.tts.websocket` 是 `audio.tts` 的别名，原方法仍可使用。
 
+音频生成（`qwen-audio-3.1-tts-next`）使用 `client.audio.tts.http.generate(text_prompt=...)`，不传 TTS 的 `voice`。可传 `references=[{"audio_url": "..."}]` 或音频 data URI；结果的 `audio_url` 和 `audio_duration` 分别是临时下载地址和时长。同步与异步客户端均支持。
+
 ## 连接前先检查
 
 - 音频格式、采样率、声道数须符合模型要求。先用一小段录音验证，再接入麦克风或连续播放。

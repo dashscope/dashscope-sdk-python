@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from dashscope import AsyncClient, Client
+from dashscope.errors import APIStatusError
 
 BASE_URL = "https://api.test.local/api/v1"
 IMAGE_PATH = "/api/v1/services/aigc/text2image/image-synthesis"
@@ -785,3 +786,350 @@ def test_image_jobs_create_uploads_with_the_per_call_api_key(monkeypatch):
     assert captured["oss"] == "enable"
     content = captured["body"]["input"]["messages"][0]["content"]
     assert {"image": "oss://bucket/ref.png"} in content
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_qwen_and_vidu_image_contract(asynchronous):
+    calls = []
+
+    def handler(request):
+        calls.append(
+            (request.url.path, request.headers.get("X-DashScope-Async")),
+        )
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json=_task_body(
+                    "SUCCEEDED",
+                    _multimodal_image_body()["output"],
+                ),
+            )
+        assert json.loads(request.content)["input"]["messages"] == [
+            {
+                "role": "user",
+                "content": [
+                    {"text": "edit"},
+                    {"image": "https://cdn.test/ref.png"},
+                ],
+            },
+        ]
+        if request.url.path == MULTIMODAL_IMAGE_PATH:
+            return httpx.Response(200, json=_multimodal_image_body())
+        return httpx.Response(200, json=_task_body("PENDING"))
+
+    client = (_make_async_client if asynchronous else _make_client)(handler)
+    args = {"prompt": "edit", "image_urls": ["https://cdn.test/ref.png"]}
+    submit = client.images.jobs.create(model="qwen-image-3.0-pro", **args)
+    if asynchronous:
+        submit = await submit
+    assert submit.task_id == "task-1"
+    for model in ("qwen-image-3.0-pro", "vidu/vidu-image_reference2image"):
+        result = client.images.generate(
+            model=model,
+            poll_interval=0.001,
+            **args,
+        )
+        if asynchronous:
+            result = await result
+        assert result.image_urls == ["https://cdn.example.com/1.png"]
+    assert calls == [
+        (TASK_IMAGE_PATH, "enable"),
+        (MULTIMODAL_IMAGE_PATH, None),
+        (TASK_IMAGE_PATH, "enable"),
+        ("/api/v1/tasks/task-1", None),
+    ]
+    if asynchronous:
+        await client.aclose()
+    else:
+        client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_happyhorse_and_happywan_share_video_task_contract(asynchronous):
+    calls = []
+
+    def handler(request):
+        assert request.url.host == "ws-test.ap-southeast-1.maas.aliyuncs.com"
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json=_task_body(
+                    "SUCCEEDED",
+                    {"last_frame_url": "https://cdn.test/last.jpg"},
+                ),
+            )
+        assert request.url.path == VIDEO_PATH
+        assert request.headers["X-DashScope-Async"] == "enable"
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json=_task_body("PENDING"))
+
+    pool = (httpx.AsyncClient if asynchronous else httpx.Client)(
+        transport=httpx.MockTransport(handler),
+    )
+    client = (AsyncClient if asynchronous else Client)(
+        api_key="test",
+        workspace="ws-test",
+        region="ap-southeast-1",
+        http_client=pool,
+    )
+    frame = "https://cdn.test/first.jpg"
+    media = [
+        {"type": "reference_video", "url": "https://cdn.test/ref.mp4"},
+        {"type": "reference_audio", "url": "https://cdn.test/ref.wav"},
+    ]
+    for opts in (
+        {"model": "happyhorse-1.0-i2v", "image_url": frame},
+        {"model": "happyhorse-1.1-i2v-preview", "image_url": frame},
+        {
+            "model": "happyhorse-1.1-i2v",
+            "media": [{"type": "first_frame", "url": frame}],
+        },
+        {
+            "model": "happywan-prime",
+            "media": media,
+            "duration": -1,
+            "parameters": {
+                "return_last_frame": True,
+                "output_format": "mp4",
+                "reference_task_type": "reference",
+            },
+        },
+        {"model": "happywan-prime-us", "prompt": "text only"},
+        {"model": "happywan", "image_url": frame},
+    ):
+        result = client.videos.jobs.create(**opts)
+        if asynchronous:
+            result = await result
+        assert result.task_id == "task-1"
+    result = client.videos.jobs.fetch("task-1")
+    if asynchronous:
+        result = await result
+    assert result.last_frame_url == "https://cdn.test/last.jpg"
+    assert all(
+        call["input"] == {"media": [{"type": "first_frame", "url": frame}]}
+        for call in calls[:3]
+    )
+    assert calls[3]["input"]["media"] == media
+    assert calls[3]["parameters"] == {
+        "duration": -1,
+        "return_last_frame": True,
+        "output_format": "mp4",
+        "reference_task_type": "reference",
+    }
+    assert calls[4]["input"] == {"prompt": "text only"}
+    assert calls[5]["input"] == {
+        "media": [{"type": "first_frame", "url": frame}],
+    }
+    if asynchronous:
+        await pool.aclose()
+    else:
+        pool.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_legacy_video_routes_and_detection(asynchronous):
+    photo, audio, video = [
+        f"https://cdn.test/{name}"
+        for name in ("ref.png", "ref.wav", "ref.mp4")
+    ]
+    submitted = []
+
+    def handler(request):
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json=_task_body(
+                    "SUCCEEDED",
+                    {"results": {"video_url": video}},
+                ),
+            )
+        body = json.loads(request.content)
+        if body["model"].endswith("-detect"):
+            assert (
+                request.url.path
+                == "/api/v1/services/aigc/image2video/face-detect"
+            )
+            assert "X-DashScope-Async" not in request.headers
+            assert body["input"] == {"image_url": photo}
+            return httpx.Response(
+                200,
+                json={
+                    "output": {"check_pass": False},
+                    "request_id": "req-face",
+                },
+            )
+        assert (
+            request.url.path
+            == "/api/v1/services/aigc/image2video/video-synthesis"
+        )
+        assert request.headers["X-DashScope-Async"] == "enable"
+        submitted.append(body["input"])
+        return httpx.Response(200, json=_task_body("PENDING"))
+
+    client = (_make_async_client if asynchronous else _make_client)(handler)
+    for model in (
+        "wan2.2-animate-move",
+        "wan2.2-animate-mix",
+        "wan2.2-s2v",
+        "videoretalk",
+    ):
+        inputs = (
+            {"video_url": video}
+            if "animate" in model
+            else {"audio_url": audio}
+        )
+        if model == "videoretalk":
+            inputs["video_url"] = video
+        job = client.videos.jobs.create(
+            model=model,
+            image_url=photo,
+            extra_input=inputs,
+            watermark=False if "animate" in model else None,
+        )
+        if asynchronous:
+            job = await job
+        assert job.task_id == "task-1"
+    assert submitted == [
+        {"image_url": photo, "video_url": video, "watermark": False},
+        {"image_url": photo, "video_url": video, "watermark": False},
+        {"image_url": photo, "audio_url": audio},
+        {"ref_image_url": photo, "video_url": video, "audio_url": audio},
+    ]
+    job = client.videos.jobs.fetch("task-1")
+    detected = client.videos.detect_face(photo)
+    if asynchronous:
+        job, detected = await job, await detected
+    assert job.video_url == video
+    assert detected.check_pass is False
+    assert detected.request_id == "req-face"
+    if asynchronous:
+        await client.aclose()
+    else:
+        client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_legacy_image_routes_and_result_variants(asynchronous):
+    urls = ["https://cdn.test/reference.png"]
+    result_url = "https://cdn.test/result.png"
+    calls = []
+
+    def handler(request):
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json=_task_body("SUCCEEDED", {"output_image_url": result_url}),
+            )
+        assert (
+            request.url.path
+            == "/api/v1/services/aigc/image2image/image-synthesis"
+        )
+        body = json.loads(request.content)
+        calls.append((request.headers.get("X-DashScope-Async"), body["input"]))
+        if "X-DashScope-Async" not in request.headers:
+            return httpx.Response(
+                200,
+                json={"output": {"image_url": result_url}},
+            )
+        return httpx.Response(200, json=_task_body("PENDING"))
+
+    client = (_make_async_client if asynchronous else _make_client)(handler)
+    languages = {"source_lang": "en", "target_lang": "ja"}
+    jobs = client.images.jobs
+    for model, extras in (
+        ("qwen-mt-image-2.0", {"extra_input": languages}),
+        ("wan2.5-i2i-preview", {"prompt": "edit"}),
+        (
+            "wanx2.1-imageedit",
+            {"function": "stylization_all", "prompt": "edit"},
+        ),
+        ("image-erase-completion", {"extra_input": {"mask_url": urls[0]}}),
+    ):
+        job = jobs.create(model=model, image_urls=urls, **extras)
+        if asynchronous:
+            job = await job
+        assert job.task_id == "task-1"
+    translated = client.images.generate(
+        model="qwen-mt-image-2.0",
+        image_urls=urls,
+        extra_input=languages,
+    )
+    legacy_translation = client.images.generate(
+        model="qwen-mt-image",
+        image_urls=urls,
+        extra_input=languages,
+        poll_interval=0.001,
+    )
+    erased = jobs.fetch("task-1")
+    if asynchronous:
+        translated = await translated
+        legacy_translation = await legacy_translation
+        erased = await erased
+    assert legacy_translation.succeeded
+    assert legacy_translation.task_id == "task-1"
+    assert translated.succeeded and not translated.task_id
+    assert translated.image_urls == erased.image_urls == [result_url]
+    assert calls == [
+        ("enable", {"image_url": urls[0], **languages}),
+        ("enable", {"images": urls, "prompt": "edit"}),
+        (
+            "enable",
+            {
+                "base_image_url": urls[0],
+                "function": "stylization_all",
+                "prompt": "edit",
+            },
+        ),
+        ("enable", {"image_url": urls[0], "mask_url": urls[0]}),
+        (None, {"image_url": urls[0], **languages}),
+        ("enable", {"image_url": urls[0], **languages}),
+    ]
+    if asynchronous:
+        await client.aclose()
+    else:
+        client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("json_error", [False, True])
+@pytest.mark.asyncio
+async def test_sync_image_generation_preserves_http_error(
+    asynchronous,
+    json_error,
+):
+    def handler(request):
+        assert request.url.path == MULTIMODAL_IMAGE_PATH
+        headers = {"x-request-id": "req-unavailable"}
+        if json_error:
+            return httpx.Response(
+                503,
+                json={"message": "unavailable", "output": {}},
+                headers=headers,
+            )
+        return httpx.Response(503, text="unavailable", headers=headers)
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler, max_retries=0, raise_on_error=False)
+    job = client.images.generate(model="qwen-image-3.0-pro", prompt="test")
+    if asynchronous:
+        job = await job
+    assert job.status_code == 503
+    assert job.request_id == "req-unavailable"
+    assert job.is_error
+    assert not job.succeeded
+    with pytest.raises(APIStatusError) as caught:
+        result = client.with_options(raise_on_error=True).images.generate(
+            model="qwen-image-3.0-pro",
+            prompt="test",
+        )
+        if asynchronous:
+            await result
+    assert caught.value.status_code == 503
+    if asynchronous:
+        await client.aclose()
+    else:
+        client.close()

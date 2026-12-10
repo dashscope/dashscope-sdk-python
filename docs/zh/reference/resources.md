@@ -78,6 +78,8 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 ::: dashscope.resources.videos.AsyncVideoJobs
 
+::: dashscope.resources.videos.FaceDetection
+
 ## 文件（Files）
 
 `client.files` —— 文件上传、列表与删除。

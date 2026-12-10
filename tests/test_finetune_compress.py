@@ -818,4 +818,6 @@ async def test_fetch_is_an_alias_for_get(asynchronous):
             first = jobs.get("cj-1", raw=True)
             second = jobs.fetch("cj-1", raw=True)
     assert first.status_code == second.status_code == 200
-    assert requests == [("GET", f"{BASE_URL}/fine-tunes/compress/jobs/cj-1")] * 2
+    expected_url = f"{BASE_URL}/fine-tunes/compress/jobs/cj-1"
+    assert len(requests) == 2
+    assert all(call == ("GET", expected_url) for call in requests)
