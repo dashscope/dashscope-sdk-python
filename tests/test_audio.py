@@ -1173,3 +1173,12 @@ def test_audio_ws_call_auth_is_case_insensitive_and_isolated(family):
     assert second.get_list("authorization") == ["Bearer sk-test"]
     assert second.get_list("x-dashscope-workspace") == ["ws-test"]
     assert headers == original
+
+
+def test_tts_websocket_alias_is_sync_only():
+    tts = Client(api_key="test").audio.tts
+    assert tts.websocket is tts
+    assert tts.websocket.connect == tts.connect
+    assert tts.websocket.synthesize == tts.synthesize
+    assert tts.websocket.stream == tts.stream
+    assert not hasattr(AsyncClient(api_key="test").audio.tts, "websocket")

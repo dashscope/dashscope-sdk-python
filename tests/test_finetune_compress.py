@@ -792,3 +792,30 @@ async def test_async_logs_keeps_raw_job_id_in_result():
     assert logs.job_id == _TRICKY_JOB
     assert logs.content == "a\nb"
     await client.aclose()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_fetch_is_an_alias_for_get(asynchronous):
+    requests = []
+
+    def handler(request):
+        requests.append((request.method, str(request.url)))
+        return httpx.Response(200, json=_job_payload("RUNNING"))
+
+    if asynchronous:
+        client = _make_async_client(handler)
+        async with client:
+            jobs = client.fine_tunes.compress.jobs
+            assert jobs.fetch == jobs.get
+            first = await jobs.get("cj-1", raw=True)
+            second = await jobs.fetch("cj-1", raw=True)
+    else:
+        client = _make_client(handler)
+        with client:
+            jobs = client.fine_tunes.compress.jobs
+            assert jobs.fetch == jobs.get
+            first = jobs.get("cj-1", raw=True)
+            second = jobs.fetch("cj-1", raw=True)
+    assert first.status_code == second.status_code == 200
+    assert requests == [("GET", f"{BASE_URL}/fine-tunes/compress/jobs/cj-1")] * 2

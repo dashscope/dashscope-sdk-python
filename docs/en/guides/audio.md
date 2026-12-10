@@ -8,11 +8,13 @@ Pick a transport by what the application needs to send and receive, not just by 
 | I want to… | Start with | Example |
 | --- | --- | --- |
 | Convert text to audio over HTTP | `client.audio.tts.http.synthesize()` or `.stream()` | [HTTP TTS](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tts_http.py) |
-| Synthesize over WebSocket | `client.audio.tts.synthesize()` or `.stream()` | [WebSocket TTS](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tts_websocket.py) |
+| Synthesize over WebSocket | `client.audio.tts.websocket.synthesize()` or `.stream()` | [WebSocket TTS](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tts_websocket.py) |
 | Transcribe a recording as a job | `client.audio.asr.jobs.create()` and `.wait()` | [Batch transcription](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/asr_file.py) |
 | Transcribe audio incrementally over WebSocket | `client.audio.asr.recognize()` or `.recognize_file()` | [WebSocket ASR](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/asr_websocket.py) |
 | Talk to a realtime model | `client.audio.realtime.connect()` for Omni/Qwen-Audio; `client.audio.live.connect()` for Qwen Live | [Realtime Omni](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/realtime_omni.py), [Qwen Live guide](qwen-live-python-sdk.md) |
 | Transcribe or analyze meetings | `client.tingwu` | [TingWu](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tingwu.py) |
+
+`audio.tts.websocket` is an alias for `audio.tts`; the original methods still work.
 
 ## Before connecting
 
