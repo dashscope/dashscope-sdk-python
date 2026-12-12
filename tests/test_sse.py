@@ -511,7 +511,11 @@ _JOB_SSE_CASES = [
     pytest.param(": keepalive\n\nid: 1\n\n", [], id="no-data"),
     pytest.param(
         "status: 201\ndata: first\ndata: second\n\ndata: third",
-        [(False, 201, "first"), (False, 201, "second"), (False, None, "third")],
+        [
+            (False, 201, "first"),
+            (False, 201, "second"),
+            (False, None, "third"),
+        ],
         id="status-applies-to-all-data-lines-in-one-frame",
     ),
     pytest.param(
