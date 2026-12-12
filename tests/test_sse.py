@@ -511,18 +511,28 @@ _JOB_SSE_CASES = [
     pytest.param(": keepalive\n\nid: 1\n\n", [], id="no-data"),
     pytest.param(
         "status: 201\ndata: first\ndata: second\n\ndata: third",
-        [(False, 201, "first"), (False, 201, "second"), (False, 201, "third")],
-        id="per-line-with-sticky-status",
+        [(False, 201, "first"), (False, 201, "second"), (False, None, "third")],
+        id="status-applies-to-all-data-lines-in-one-frame",
     ),
     pytest.param(
         "event: error\ndata:  payload  \n\n",
-        [(False, None, "payload")],
-        id="legacy-event-spelling-and-stripped-data",
+        [(True, None, "payload")],
+        id="optional-space-and-stripped-data",
     ),
     pytest.param(
         "event:errorish\nstatus: 400\n\ndata: rejected\ndata: ignored\n",
+        [(False, None, "rejected"), (False, None, "ignored")],
+        id="empty-frame-clears-status",
+    ),
+    pytest.param(
+        "event:errorish\nstatus: 400\ndata: first\n\ndata: next\n",
+        [(False, 400, "first"), (False, None, "next")],
+        id="error-prefix-is-not-terminal",
+    ),
+    pytest.param(
+        "event: error\nstatus: 400\ndata: rejected\n\ndata: ignored\n",
         [(True, 400, "rejected")],
-        id="legacy-prefix-error-and-no-blank-reset",
+        id="spaced-error-stops-stream",
     ),
     pytest.param(
         'data: {"code": "Throttling"}\ndata: next\n',

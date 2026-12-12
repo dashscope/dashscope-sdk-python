@@ -2,10 +2,10 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
 """SSE framing shared by the job-event streams (fine-tunes, deployments).
 
-Wire format mirrors 1.x ``StreamEventMixin`` (client/base_api.py): an
-``event:error`` line flips the error flag, ``status:`` carries the mapped
-HTTP status (optional), and ``data:`` lines carry the payload; an error
-frame ends the stream.
+Like 1.x ``StreamEventMixin``, each ``data:`` line is delivered immediately.
+The exact ``error`` event (with or without the optional space after the
+colon) ends the stream. A blank line clears the event and optional
+``status:`` for the next frame.
 """
 
 from __future__ import annotations
