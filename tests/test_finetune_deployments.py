@@ -954,17 +954,21 @@ async def test_job_events_data_lines_are_immediate_and_code_is_not_error(
     _EVENT_CLIENT_CASES,
 )
 @pytest.mark.parametrize(
-    "status, code, error_type",
+    "event_fields, status, code, error_type",
     [
-        (None, "Throttling", RateLimitError),
-        (400, "InvalidParameter", BadRequestError),
-        (429, "Throttling", RateLimitError),
+        ("event:error", None, "Throttling", RateLimitError),
+        ("event:error", 400, "InvalidParameter", BadRequestError),
+        ("event:error", 429, "Throttling", RateLimitError),
+        ("event: error", 400, "InvalidParameter", BadRequestError),
+        # A status in a previous, data-less frame must not override the code.
+        ("status: 400\n\nevent:error", None, "Throttling", RateLimitError),
     ],
 )
 async def test_job_events_legacy_error_mapping_and_nonraising_event(
     resource,
     is_async,
     raise_on_error,
+    event_fields,
     status,
     code,
     error_type,
@@ -978,7 +982,7 @@ async def test_job_events_legacy_error_mapping_and_nonraising_event(
     wire = _EventStream(
         b'data: {"status":"RUNNING"}\n\n',
         (
-            "event:error\n"
+            f"{event_fields}\n"
             + status_line
             + "data: "
             + json.dumps(body)
@@ -1015,6 +1019,38 @@ async def test_job_events_legacy_error_mapping_and_nonraising_event(
             assert len(rest) == 1 and rest[0].is_error
             assert rest[0].output == body
         assert wire.reads == 2
+        assert wire.closed and response.is_closed
+    finally:
+        await _close_event_client(client, is_async)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_job_events_only_exact_error_in_current_frame_terminates(
+    is_async,
+):
+    wire = _EventStream(
+        b"event:error\n\n",
+        b'data: {"status":"QUEUED"}\n\n',
+        b'event:error_count\ndata: {"count":0}\n\n',
+        b'event:error\nevent:progress\ndata: {"status":"RUNNING"}\n\n',
+    )
+    client, response, stream = _event_client(
+        wire,
+        "deployments",
+        is_async,
+        True,
+        "text/event-stream",
+    )
+    try:
+        events = (
+            [event async for event in stream] if is_async else list(stream)
+        )
+        assert [event.output for event in events] == [
+            {"status": "QUEUED"},
+            {"count": 0},
+            {"status": "RUNNING"},
+        ]
         assert wire.closed and response.is_closed
     finally:
         await _close_event_client(client, is_async)

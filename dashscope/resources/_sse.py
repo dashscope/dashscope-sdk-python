@@ -11,7 +11,7 @@ frame ends the stream.
 from __future__ import annotations
 
 import json
-from typing import Any, AsyncIterator, Iterator, Mapping, Optional
+from typing import Any, AsyncIterator, Iterator, Mapping, Optional, Tuple
 
 from dashscope._logging import (
     get_logger,
@@ -77,20 +77,41 @@ def _stream_error(
     return error
 
 
-def _iter_sse(response) -> Iterator[Any]:
-    is_error = False
-    status_code: Optional[int] = None
+_JobEvent = Tuple[bool, Optional[int], str]
+
+
+class _JobEventDecoder:
+    """Dispatch each job data line immediately, without reading ahead."""
+
+    def __init__(self) -> None:
+        self.is_error = False
+        self.status_code: Optional[int] = None
+
+    def feed(self, line: str) -> Optional[_JobEvent]:
+        if not line:
+            self.is_error = False
+            self.status_code = None
+            return None
+
+        field, sep, value = line.partition(":")
+        if field == "event":
+            # SSE permits one optional space after the colon.
+            self.is_error = value in ("error", " error")
+        elif field == "status" and sep:
+            self.status_code = int(value.strip())
+        elif field == "data" and sep:
+            return self.is_error, self.status_code, value.strip()
+        return None
+
+
+def _iter_sse(response) -> Iterator[_JobEvent]:
+    decoder = _JobEventDecoder()
     try:
         for line in response.iter_lines():
-            if not line:
-                continue
-            if line.startswith("event:error"):
-                is_error = True
-            elif line.startswith("status:"):
-                status_code = int(line[len("status:") :].strip())
-            elif line.startswith("data:"):
-                yield is_error, status_code, line[len("data:") :].strip()
-                if is_error:
+            event = decoder.feed(line)
+            if event is not None:
+                yield event
+                if decoder.is_error:
                     break
     except Exception:
         get_logger("transport.sse").error(
@@ -100,21 +121,14 @@ def _iter_sse(response) -> Iterator[Any]:
         raise
 
 
-async def _aiter_sse(response) -> AsyncIterator[Any]:
-    # Async twin of ``_iter_sse``; the framing rules are identical.
-    is_error = False
-    status_code: Optional[int] = None
+async def _aiter_sse(response) -> AsyncIterator[_JobEvent]:
+    decoder = _JobEventDecoder()
     try:
         async for line in response.aiter_lines():
-            if not line:
-                continue
-            if line.startswith("event:error"):
-                is_error = True
-            elif line.startswith("status:"):
-                status_code = int(line[len("status:") :].strip())
-            elif line.startswith("data:"):
-                yield is_error, status_code, line[len("data:") :].strip()
-                if is_error:
+            event = decoder.feed(line)
+            if event is not None:
+                yield event
+                if decoder.is_error:
                     break
     except Exception:
         get_logger("transport.sse").error(
