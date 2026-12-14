@@ -100,7 +100,15 @@ Uniform style: `client = dashscope.Client()` (reads the key from the `DASHSCOPE_
 | `audio/tingwu.py` | TingWu offline tasks and realtime sessions |
 | `image_video_synthesis/images.py` | Image generation: one-call generate-and-wait + the manual jobs flow |
 | `image_video_synthesis/videos.py` | Video generation: one-call generate-and-wait + the manual jobs flow |
+| `image_video_synthesis/happyhorse.py` | HappyHorse video tasks: text / i2v / reference / edit modes |
+| `image_video_synthesis/image_reference.py` | Vidu reference-image task (official id, messages contract) |
+| `image_video_synthesis/video_i2v.py` | wan2.7 image-to-video via the `image_url` shorthand (+ optional last frame) |
+| `image_video_synthesis/image_edit.py` | wanx2.1-imageedit stylization (image2image edit route) |
+| `image_video_synthesis/video_humanoid.py` | Digital human: face check, wan2.2-s2v, videoretalk |
+| `image_video_synthesis/image_openai.py` | OpenAI-compatible image generation / editing (`generate_openai`) |
+| `image_video_synthesis/upload_media.py` | Upload a local asset; print the temporary `oss://` input URL |
 | `embeddings/embeddings.py` | Text embedding (with batch-task entry notes) |
+| `embeddings/embeddings_openai.py` | OpenAI-compatible embeddings (`create_openai`) |
 | `rerank/rerank.py` | Document reranking |
 | `decision/decision.py` | Decision model (System One): typed choice / noul / score questions over a business state in one call |
 | `files/files.py` | File management: upload / list / get / delete |

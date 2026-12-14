@@ -164,3 +164,79 @@ def test_invalid_asset_does_not_construct_client(monkeypatch):
             ["--mode", "edit", "--video-url", "file:///tmp/clip.mp4"],
         )
     assert exc.value.code == 2
+
+
+def test_i2v_shorthand_submits_first_frame(monkeypatch, capsys):
+    requests = []
+
+    def handler(req):
+        requests.append(req.method)
+        if req.method == "POST":
+            assert (
+                req.url.path
+                == "/api/v1/services/aigc/video-generation/video-synthesis"
+            )
+            assert req.headers["x-dashscope-async"] == "enable"
+            body = json.loads(req.content)
+            assert body == {
+                "model": "happyhorse-1.1-i2v",
+                "input": {
+                    "prompt": "demo",
+                    "media": [{"type": "first_frame", "url": _REF}],
+                },
+                "parameters": {
+                    "resolution": "720P",
+                    "ratio": "16:9",
+                    "duration": 5,
+                },
+            }
+            return _pending()
+        assert req.url.path == "/api/v1/tasks/demo-task"
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "task_id": "demo-task",
+                    "task_status": "SUCCEEDED",
+                    "video_url": _VIDEO,
+                },
+            },
+        )
+
+    real_wait = VideoJobs.wait
+
+    def wait_without_sleep(jobs, job, **kwargs):
+        return real_wait(jobs, job, _sleep=lambda _: None, **kwargs)
+
+    monkeypatch.setattr(VideoJobs, "wait", wait_without_sleep)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as pool:
+        client = dashscope.Client(
+            base_url=_BASE_URL,
+            api_key="fake",
+            http_client=pool,
+        )
+        monkeypatch.setattr(dashscope, "Client", lambda: client)
+        runpy.run_path(str(_SCRIPT))["main"](
+            ["--mode", "i2v", "--image-url", _REF, "--prompt", "demo"],
+        )
+    assert requests == ["POST", "GET"]
+    assert capsys.readouterr().out.splitlines() == [
+        "Task ID: demo-task",
+        _VIDEO,
+    ]
+
+
+def test_i2v_requires_a_public_image_url(monkeypatch):
+    monkeypatch.setattr(
+        dashscope,
+        "Client",
+        lambda: pytest.fail("unexpected client"),
+    )
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(_SCRIPT))["main"](
+            ["--mode", "i2v", "--image-url", "file:///tmp/first.png"],
+        )
+    assert exc.value.code == 2
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(_SCRIPT))["main"](["--mode", "i2v"])
+    assert exc.value.code == 2

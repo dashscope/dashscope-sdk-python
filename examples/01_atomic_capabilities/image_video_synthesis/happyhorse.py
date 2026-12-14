@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Alibaba, Inc. and its affiliates.
-"""Submit one HappyHorse text, reference-image, or video-edit task."""
+"""Submit one HappyHorse text, image-to-video, reference or edit task."""
 
 import argparse
 from urllib.parse import urlsplit
@@ -26,7 +26,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--mode",
-        choices=("text", "reference", "edit"),
+        choices=("text", "i2v", "reference", "edit"),
         default="text",
     )
     parser.add_argument("--prompt")
@@ -37,13 +37,26 @@ def main(argv=None):
         default=[],
     )
     parser.add_argument("--video-url", type=_public_url)
+    parser.add_argument("--image-url", type=_public_url)
     args = parser.parse_args(argv)
 
     options = {"resolution": "720P", "max_retries": 0}
     references = [
         {"type": "reference_image", "url": url} for url in args.reference_image
     ]
-    if args.mode == "edit":
+    if args.mode == "i2v":
+        if not args.image_url or args.video_url or references:
+            parser.error(
+                "i2v requires --image-url and takes no video or reference images",
+            )
+        options.update(
+            model="happyhorse-1.1-i2v",
+            prompt=args.prompt or "Animate the subject in the first frame.",
+            image_url=args.image_url,
+            ratio="16:9",
+            duration=5,
+        )
+    elif args.mode == "edit":
         if not args.video_url or not args.prompt or len(references) > 5:
             parser.error(
                 "edit requires --video-url and --prompt; at most five reference images",

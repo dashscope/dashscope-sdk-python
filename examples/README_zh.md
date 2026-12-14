@@ -100,7 +100,15 @@ examples/
 | `audio/tingwu.py` | 听悟离线任务与实时会话 |
 | `image_video_synthesis/images.py` | 图像生成：一键生成并等待 + 手动 jobs 流程 |
 | `image_video_synthesis/videos.py` | 视频生成：一键生成并等待 + 手动 jobs 流程 |
+| `image_video_synthesis/happyhorse.py` | HappyHorse 视频任务：text / i2v / reference / edit 四种模式 |
+| `image_video_synthesis/image_reference.py` | Vidu 参考图生图任务（官方模型 ID，messages 契约） |
+| `image_video_synthesis/video_i2v.py` | wan2.7 图生视频：`image_url` 简写（可选尾帧） |
+| `image_video_synthesis/image_edit.py` | wanx2.1-imageedit 风格化（image2image 编辑路由） |
+| `image_video_synthesis/video_humanoid.py` | 数字人：人脸检测、wan2.2-s2v、videoretalk |
+| `image_video_synthesis/image_openai.py` | OpenAI 兼容图像生成 / 编辑（`generate_openai`） |
+| `image_video_synthesis/upload_media.py` | 上传本地素材，打印临时 `oss://` 输入地址 |
 | `embeddings/embeddings.py` | 文本向量（含批量任务入口说明） |
+| `embeddings/embeddings_openai.py` | OpenAI 兼容文本向量（`create_openai`） |
 | `rerank/rerank.py` | 文档重排 |
 | `decision/decision.py` | 决策模型（System One）：一次调用对业务状态回答类型化的 choice / noul / score 问题 |
 | `files/files.py` | 文件管理：上传 / 列表 / 查询 / 删除 |

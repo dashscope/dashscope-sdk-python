@@ -107,6 +107,17 @@ python -m examples.01_atomic_capabilities.audio.tts_http_stream \
 
 两个 HTTP TTS 示例均支持用 `--text-file article.txt` 替换 `--text`。
 
+## tts_generate.py — tts-next 提示词音频生成
+
+接口：`client.audio.tts.http.generate()`。默认模型：`qwen-audio-3.1-tts-next`。非流式：提交 `text_prompt` 与可选参考音色（最多 3 个，提示词中用 `@voice1`…`@voice3` 引用），返回音频 URL 与时长，不下载不播放。
+
+```bash
+python -m examples.01_atomic_capabilities.audio.tts_generate \
+  --text-prompt "@voice1 你好，这是提示词音频生成。" \
+  --reference-url "https://example.com/voice.wav" \
+  --channels 2 --sample-rate 48000
+```
+
 ## tts_websocket.py — WebSocket 双工流式合成
 
 接口：`client.audio.tts.connect()`，通过 `send_text()` 追加文本，`stop()` 结束输入；同时接收音频并保存 WAV，完成后播放。
