@@ -32,3 +32,12 @@ with Client() as client:
     ```
 
 媒体及响应类型见[客户端资源参考](../reference/resources.md)。
+
+## Qwen-OCR 文档与表格识别
+
+原生 `multimodal.chat.create()` 将任务放在 `parameters["ocr_options"]`；`enable_rotate` 是原生图片部件上的布尔选项，不是任务参数。使用兼容 `responses.create()` 时，改用顶层 `ocr_options=OcrOptions(task="document_parsing")` 和 `input_image`，不要把原生参数嵌套照搬过去。
+
+??? example "完整示例：原生 Qwen-OCR"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/multimodal_vision/ocr.py"
+    ```

@@ -651,6 +651,9 @@ class SyncTransport:
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
         client: Any = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> APIResponse:
         """``request()`` wrapped in an :class:`APIResponse`.
 
@@ -674,6 +677,7 @@ class SyncTransport:
             workspace=workspace,
             sdk_module=sdk_module,
             options=options,
+            follow_redirects=follow_redirects,
         )
         return APIResponse(response, client=client)
 
@@ -1232,6 +1236,9 @@ class AsyncTransport:
         sdk_module: Optional[str] = None,
         options: Optional[RequestOptions] = None,
         client: Any = None,
+        follow_redirects: Union[bool, httpx._client.UseClientDefault] = (
+            httpx.USE_CLIENT_DEFAULT
+        ),
     ) -> APIResponse:
         """Async :meth:`SyncTransport.request_api`."""
         response = await self.request(
@@ -1249,6 +1256,7 @@ class AsyncTransport:
             workspace=workspace,
             sdk_module=sdk_module,
             options=options,
+            follow_redirects=follow_redirects,
         )
         return APIResponse(response, client=client)
 

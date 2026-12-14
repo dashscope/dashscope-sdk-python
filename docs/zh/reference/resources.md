@@ -22,9 +22,13 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 ::: dashscope.resources.embeddings.EmbeddingResponse
 
+::: dashscope.resources.embeddings.OpenAIEmbedding
+
+::: dashscope.resources.embeddings.OpenAIEmbeddingResponse
+
 ## 多模态（Multimodal）
 
-`client.multimodal` —— 多模态对话与向量嵌入。
+`client.multimodal` —— 多模态对话与向量嵌入。原生多模态 API 直接使用 `client.multimodal.chat.create(...)`；与 `client.chat.completions` 不同，这里没有 `completions` 层。`AsyncClient` 命名相同。
 
 ::: dashscope.resources.multimodal.Multimodal
 
@@ -66,6 +70,10 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 ::: dashscope.resources.images.AsyncImageJobs
 
+::: dashscope.resources.images.OpenAIImage
+
+::: dashscope.resources.images.OpenAIImageResponse
+
 ## 视频（Videos）
 
 `client.videos` —— 视频生成任务。
@@ -77,6 +85,8 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ::: dashscope.resources.videos.VideoJobs
 
 ::: dashscope.resources.videos.AsyncVideoJobs
+
+::: dashscope.resources.videos.FaceDetection
 
 ## 文件（Files）
 
@@ -91,6 +101,14 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ::: dashscope.resources.files.FileList
 
 ::: dashscope.resources.files.DeletionStatus
+
+## 临时媒体上传
+
+`client.uploads.upload(file=..., model=...)` 返回供模型输入使用的 `oss://` URL，不返回 API Key、下载链接或模型文件 ID。
+
+::: dashscope.resources.uploads.Uploads
+
+::: dashscope.resources.uploads.AsyncUploads
 
 ## 模型（Models）
 
@@ -212,6 +230,8 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 
 `client.tingwu` —— 会议转写与分析。
 
+离线请求可用 `client.tingwu.create(...)`，它是 `client.tingwu.call(...)` 的别名；`AsyncClient` 同样支持。实时入口不变。
+
 ::: dashscope.resources.tingwu.TingWu
 
 ::: dashscope.resources.tingwu.AsyncTingWu
@@ -280,6 +300,8 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 与 `raw=True` 的关系见
 [类型——原始响应与解析](types.md#raw-responses-parsing)。
 
+`client.jobs.fetch/list/wait` 可查询原生 `/tasks` 任务，无需知道最初的模型资源。普通提交、取消仍使用原资源的 `.jobs`；兼容 Batch、模型调优和压缩任务不走此入口。
+
 ::: dashscope.resources._jobs.Job
 
 ::: dashscope.resources._jobs.JobResult
@@ -289,6 +311,10 @@ description: "客户端资源命名空间 API 参考：向量嵌入、图像、�
 ::: dashscope.resources._jobs.Jobs
 
 ::: dashscope.resources._jobs.AsyncJobs
+
+::: dashscope.resources._jobs.TaskQueries
+
+::: dashscope.resources._jobs.AsyncTaskQueries
 
 ## Batch Chat
 

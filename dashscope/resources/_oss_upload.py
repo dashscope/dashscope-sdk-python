@@ -105,6 +105,7 @@ def get_upload_certificate(
         params={"action": "getPolicy", "model": model},
         api_key=api_key,
         workspace=workspace,
+        follow_redirects=False,
     )
     check_response(response)
     return _policy_from_response(response)
@@ -126,6 +127,12 @@ def _post_to_oss(
     client's configured identity (including any CLI suffix); absent, the SDK
     default is used.
     """
+    try:
+        url = httpx.URL(upload_host)
+    except (TypeError, httpx.InvalidURL):
+        raise ValueError("invalid OSS upload URL") from None
+    if url.scheme != "https" or not url.host or url.userinfo:
+        raise ValueError("OSS upload URL must be HTTPS without user info")
     headers = {
         "Accept": "application/json",
         "User-Agent": user_agent or default_user_agent(),
@@ -133,10 +140,11 @@ def _post_to_oss(
     with httpx.Client(
         timeout=_OSS_POST_TIMEOUT,
         transport=transport,
+        follow_redirects=False,
     ) as oss_client:
         with open(file_path, "rb") as handle:
             return oss_client.post(
-                upload_host,
+                url,
                 data=form,
                 files={"file": (file_name, handle)},
                 headers=headers,

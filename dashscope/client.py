@@ -16,6 +16,7 @@ import httpx
 
 from dashscope._config import Config, resolve_config
 from dashscope.protocols import ChatProtocol, get_protocol
+from dashscope.resources._jobs import AsyncTaskQueries, TaskQueries
 from dashscope.resources.apps import Apps, AsyncApps
 from dashscope.resources.audio import AsyncAudio, Audio
 from dashscope.resources.batch_chat import AsyncBatchChat, BatchChat
@@ -37,6 +38,7 @@ from dashscope.resources.responses import AsyncResponses, Responses
 from dashscope.resources.tingwu import AsyncTingWu, TingWu
 from dashscope.resources.tokenization import AsyncTokenization, Tokenization
 from dashscope.resources.videos import AsyncVideos, Videos
+from dashscope.resources.uploads import AsyncUploads, Uploads
 from dashscope.transport import (
     AsyncTransport,
     SyncTransport,
@@ -147,6 +149,7 @@ class Client:
         self.decision = Decision(self)
         self.tokenization = Tokenization(self)
         self.files = Files(self)
+        self.uploads = Uploads(self)
         self.batches = Batches(self)
         self.batch_chat = BatchChat(self)
         self.responses = Responses(self)
@@ -155,6 +158,7 @@ class Client:
         self.models = Models(self)
         self.images = Images(self)
         self.videos = Videos(self)
+        self.jobs = TaskQueries(self)
         self._audio = None
         self.fine_tunes = FineTunes(self)
         self.deployments = Deployments(self)
@@ -411,6 +415,7 @@ class AsyncClient:
         self.decision = AsyncDecision(self)
         self.tokenization = AsyncTokenization(self)
         self.files = AsyncFiles(self)
+        self.uploads = AsyncUploads(self)
         self.batches = AsyncBatches(self)
         self.batch_chat = AsyncBatchChat(self)
         self.responses = AsyncResponses(self)
@@ -419,6 +424,7 @@ class AsyncClient:
         self.models = AsyncModels(self)
         self.images = AsyncImages(self)
         self.videos = AsyncVideos(self)
+        self.jobs = AsyncTaskQueries(self)
         self._audio = None
         self.fine_tunes = AsyncFineTunes(self)
         self.deployments = AsyncDeployments(self)

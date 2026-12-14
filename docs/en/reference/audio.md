@@ -30,6 +30,8 @@ WebSocket sessions and Qwen Live, plus voice/vocabulary customization.
 
 ::: dashscope.resources.audio.http_tts.AsyncHttpSynthesisStream
 
+::: dashscope.resources.audio.http_tts.AudioReference
+
 ## Recognition (ASR)
 
 ::: dashscope.resources.audio.asr.Asr

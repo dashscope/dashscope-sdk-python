@@ -29,10 +29,13 @@ from typing import (
     Literal,
     Mapping,
     Optional,
+    Sequence,
     Tuple,
     Union,
     overload,
 )
+
+from typing_extensions import NotRequired, TypedDict
 
 from dashscope._logging import get_logger, request_id_from_headers
 from dashscope.errors import (
@@ -53,6 +56,7 @@ if TYPE_CHECKING:
     from dashscope.transport._response import APIResponse
 
 __all__ = [
+    "AudioReference",
     "HttpSynthesis",
     "HttpSynthesisChunk",
     "HttpSynthesisStream",
@@ -239,6 +243,47 @@ def _build_body(
     return body
 
 
+class AudioReference(TypedDict):
+    """One reference clip: provide exactly one of audio_url or audio_data."""
+
+    audio_url: NotRequired[str]
+    audio_data: NotRequired[str]
+
+
+def _build_generation_body(
+    model: str,
+    text_prompt: str,
+    references: Optional[Sequence[AudioReference]],
+    format: Optional[str],  # pylint: disable=redefined-builtin
+    sample_rate: Optional[int],
+    channels: Optional[int],
+    extra_input: Optional[Mapping[str, Any]],
+) -> Dict[str, Any]:
+    if not text_prompt.strip():
+        raise ValueError("text_prompt must not be empty")
+    input_ = dict(extra_input or {})
+    input_["text_prompt"] = text_prompt
+    for key, value in (
+        ("format", format),
+        ("sample_rate", sample_rate),
+        ("channels", channels),
+        ("references", references),
+    ):
+        if value is not None:
+            input_[key] = value
+    if "references" in input_:
+        clips = input_["references"]
+        if len(clips) > 3 or any(
+            bool(clip.get("audio_url")) == bool(clip.get("audio_data"))
+            for clip in clips
+        ):
+            raise ValueError(
+                "provide up to 3 references, each with one audio_url or audio_data",
+            )
+        input_["references"] = [dict(clip) for clip in clips]
+    return {"model": model, "input": input_}
+
+
 def _audio_dict(output: Dict[str, Any]) -> Dict[str, Any]:
     audio = output.get("audio")
     return audio if isinstance(audio, dict) else {}
@@ -260,6 +305,11 @@ class HttpSynthesis(ResponseBase):
     def audio_url(self) -> Optional[str]:
         """Temporary URL of the rendered audio."""
         return _audio_dict(self.output).get("url")
+
+    @property
+    def audio_duration(self) -> Optional[float]:
+        """Duration in seconds, when returned by the model."""
+        return _audio_dict(self.output).get("duration")
 
     @property
     def audio_id(self) -> Optional[str]:
@@ -479,6 +529,56 @@ class AsyncHttpTts:
     def __init__(self, client) -> None:
         self._client = client
 
+    async def generate(
+        self,
+        text_prompt: str,
+        *,
+        model: str = "qwen-audio-3.1-tts-next",
+        references: Optional[Sequence[AudioReference]] = None,
+        format: Optional[str] = None,  # pylint: disable=redefined-builtin
+        sample_rate: Optional[int] = None,
+        channels: Optional[int] = None,
+        extra_input: Optional[Mapping[str, Any]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[HttpSynthesis, "APIResponse"]:
+        """Generate audio from a prompt and optional reference clips (non-streaming)."""
+        response = await self._client.transport.request_api(
+            "POST",
+            _DEFAULT_PATH,
+            json=_build_generation_body(
+                model,
+                text_prompt,
+                references,
+                format,
+                sample_rate,
+                channels,
+                extra_input,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(
+                extra_headers,
+                extra_query,
+                max_retries=max_retries,
+            ),
+            client=self._client,
+        )
+        if raw:
+            return response
+        return _synthesis_from_response(
+            response.http_response,
+            raise_on_error=self._client.raise_on_error,
+            strict=self._client.config.strict_validation,
+        )
+
     async def synthesize(
         self,
         text: str,
@@ -641,6 +741,56 @@ class HttpTts:
 
     def __init__(self, client) -> None:
         self._client = client
+
+    def generate(
+        self,
+        text_prompt: str,
+        *,
+        model: str = "qwen-audio-3.1-tts-next",
+        references: Optional[Sequence[AudioReference]] = None,
+        format: Optional[str] = None,  # pylint: disable=redefined-builtin
+        sample_rate: Optional[int] = None,
+        channels: Optional[int] = None,
+        extra_input: Optional[Mapping[str, Any]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[HttpSynthesis, "APIResponse"]:
+        """Generate audio from a prompt and optional reference clips (non-streaming)."""
+        response = self._client.transport.request_api(
+            "POST",
+            _DEFAULT_PATH,
+            json=_build_generation_body(
+                model,
+                text_prompt,
+                references,
+                format,
+                sample_rate,
+                channels,
+                extra_input,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(
+                extra_headers,
+                extra_query,
+                max_retries=max_retries,
+            ),
+            client=self._client,
+        )
+        if raw:
+            return response
+        return _synthesis_from_response(
+            response.http_response,
+            raise_on_error=self._client.raise_on_error,
+            strict=self._client.config.strict_validation,
+        )
 
     @overload
     def synthesize(

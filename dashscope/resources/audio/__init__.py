@@ -33,6 +33,7 @@ from dashscope.resources.audio.customization import (
 )
 from dashscope.resources.audio.http_tts import (
     AsyncHttpTts,
+    AudioReference,
     HttpSynthesis,
     HttpSynthesisChunk,
     HttpSynthesisStream,
@@ -84,6 +85,7 @@ __all__ = [
     "AsyncHttpTts",
     "AsyncAudio",
     "Audio",
+    "AudioReference",
     "DesignedVoice",
     "DesignedVoiceList",
     "EVENT_ERROR",

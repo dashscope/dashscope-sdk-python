@@ -178,6 +178,8 @@ def _translate_part(part: Dict[str, Any]) -> Dict[str, Any]:
         _copy_cache_control(part, text)
         return text
     if part_type == "image":
+        if part.get("enable_rotate") is not None:
+            raise ValueError("image enable_rotate requires protocol='native'")
         # Anthropic has no resolution-control equivalent; dropping the
         # hints would silently change token cost, so fail fast.
         if (

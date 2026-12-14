@@ -698,6 +698,8 @@ class CompressJobs:
             raw=raw,
         )
 
+    fetch = get
+
     def _get(
         self,
         job_id: str,
@@ -1465,6 +1467,8 @@ class AsyncCompressJobs:
             ),
             raw=raw,
         )
+
+    fetch = get
 
     async def _get(
         self,

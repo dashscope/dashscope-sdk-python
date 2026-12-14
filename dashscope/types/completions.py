@@ -182,6 +182,16 @@ def _canonical_choices(output: Dict[str, Any]) -> List[Any]:
                     raw[key] = _normalize_message_content(msg)
             canonical.append(raw)
         return canonical
+    # Deep Research streams a single message outside the choices array.
+    message = output.get("message")
+    if isinstance(message, dict):
+        return [
+            {
+                "index": 0,
+                "finish_reason": output.get("finish_reason"),
+                "message": _normalize_message_content(message),
+            },
+        ]
     text = output.get("text")
     if text is not None:
         return [
