@@ -111,6 +111,9 @@ setuptools.setup(
         # Interactive AI assistant (DashScope SDK Expert); typer/rich are
         # core deps. `expert` is the canonical name; the `acli*` names below
         # are kept as backward-compatible aliases with identical deps.
+        # Keep AgenticX unconditional within these extras so its Python
+        # >=3.10 requirement rejects unsupported installs instead of silently
+        # skipping the assistant.
         "expert": ["dashscope-agenticx[tui]>=1.0.0,<2"],
         "expert-anthropic": ["anthropic>=0.40,<2"],
         "expert-openai": ["openai>=1.30,<4"],

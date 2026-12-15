@@ -18,6 +18,9 @@ from dashscope import expert
 def fake_agenticx_modules(monkeypatch):
     from types import ModuleType
 
+    # Exercise the fake assistant on the base SDK's Python 3.9 CI leg too.
+    monkeypatch.setattr(expert, "_PYTHON_VERSION", (3, 10))
+
     handlers = ModuleType("dashscope_agenticx.cli.handlers_key")
     handlers._GUIDE_DOC = "https://example.test/{}/expert"
     handlers._doc_locale = lambda: "en"
@@ -94,6 +97,21 @@ def captured_err(monkeypatch):
 
 
 class TestRouteToExpert:
+    @pytest.mark.parametrize("command", [None, "a question"])
+    def test_python_39_rejects_assistant_launch(
+        self,
+        command,
+        monkeypatch,
+        captured_err,
+        captured_run,
+    ):
+        monkeypatch.setattr(expert, "_PYTHON_VERSION", (3, 9))
+        with pytest.raises(SystemExit) as caught:
+            expert._route_to_expert(command)
+        assert caught.value.code == 2
+        assert "requires Python 3.10+" in _render(captured_err[0])
+        assert not captured_run
+
     def test_interactive_run_offers_expert_and_runs_agent(
         self,
         captured_run,
