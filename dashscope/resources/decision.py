@@ -50,10 +50,13 @@ _PATH = "/systemone"
 # new in v2 (no 1.x API), so "decision" extends the 1.x vocabulary and
 # rides the same V2_MODULE_MARKER mechanism (emitted as "decision2").
 MODULE = "decision"
+# Canonical model ID for the System One decision endpoint.
+DECISION_MODEL = "decision-model"
 
 __all__ = [
     "AsyncDecision",
     "ChoiceQuestion",
+    "DECISION_MODEL",
     "Decision",
     "DecisionAnswer",
     "DecisionResponse",

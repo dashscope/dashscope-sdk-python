@@ -22,6 +22,7 @@ from dashscope.cli.input import (
     parse_json_object_arg,
     read_text_arg,
 )
+from dashscope.resources.decision import DECISION_MODEL
 
 _HELP = r"""Answer typed questions about a business state.
 
@@ -93,7 +94,7 @@ def build_app() -> typer.Typer:
     def create(
         ctx: typer.Context,
         model: str = typer.Option(
-            "decision-model",
+            DECISION_MODEL,
             "-m",
             "--model",
             help="Decision model name.",

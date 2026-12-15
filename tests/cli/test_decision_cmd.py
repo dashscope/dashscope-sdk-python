@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 import pytest
 
 from dashscope.cli.app import build_app
-from dashscope.resources.decision import DecisionResponse
+from dashscope.resources.decision import DECISION_MODEL, DecisionResponse
 
 _QUESTIONS = {
     "department": {
@@ -93,7 +93,7 @@ class TestCreate:
         assert result.exit_code == 0
         for word in ("department", "billing", "escalate", "severity"):
             assert word in result.stdout
-        assert resource.calls[0]["model"] == "decision-model"
+        assert resource.calls[0]["model"] == DECISION_MODEL
         assert resource.calls[0]["state"] == "cannot open the invoice pdf"
         assert resource.calls[0]["questions"] == _QUESTIONS
 
@@ -261,6 +261,11 @@ class TestCreate:
         )
         assert "usage:" in result.stderr
         assert "usage" not in result.stdout
+
+
+def test_decision_model_constant_matches_published_id():
+    """Pin the shared constant independently of the CLI wiring."""
+    assert DECISION_MODEL == "decision-model"
 
 
 class TestGroupShape:
