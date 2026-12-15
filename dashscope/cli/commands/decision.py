@@ -22,6 +22,7 @@ from dashscope.cli.input import (
     parse_json_object_arg,
     read_text_arg,
 )
+
 _HELP = r"""Answer typed questions about a business state.
 
 `decision create` takes a `--state` (free text, a dialogue or a JSON
