@@ -93,7 +93,7 @@ class TestCreate:
         assert result.exit_code == 0
         for word in ("department", "billing", "escalate", "severity"):
             assert word in result.stdout
-        assert resource.calls[0]["model"] == "decision-model-preview"
+        assert resource.calls[0]["model"] == "decision-model"
         assert resource.calls[0]["state"] == "cannot open the invoice pdf"
         assert resource.calls[0]["questions"] == _QUESTIONS
 

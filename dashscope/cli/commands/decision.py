@@ -93,7 +93,7 @@ def build_app() -> typer.Typer:
     def create(
         ctx: typer.Context,
         model: str = typer.Option(
-            "decision-model-preview",
+            "decision-model",
             "-m",
             "--model",
             help="Decision model name.",

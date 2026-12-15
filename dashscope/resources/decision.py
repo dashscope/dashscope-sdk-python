@@ -2,7 +2,7 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
 """client.decision resource (TypeSafe System One decision model).
 
-The decision model (``decision-model-preview``) answers typed questions
+The decision model (``decision-model``) answers typed questions
 about a business ``state`` in one forward pass -- multi-choice
 (``choice``), yes/no (``noul``) and ordinal scale (``score``) -- and
 returns each answer with its probability distribution, plus a confidence
@@ -306,7 +306,7 @@ class Decision:
         Usage::
 
             resp = client.decision.create(
-                model="decision-model-preview",
+                model="decision-model",
                 state={"ticket_id": "T-1001", "content": "..."},
                 questions={
                     "department": ChoiceQuestion(

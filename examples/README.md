@@ -579,7 +579,7 @@ dashscope agentstudio sessions events stream "$sid" --deltas message
 dashscope decision create --state @ticket.txt --questions @questions.json
 ```
 
-`--questions` declares a `type` per id — `choice` names an option, `noul` is a yes/no probability, `score` is a weighted level index. One row comes back per answer with its confidence, and `-o json` gives you `.answers.<id>.choice` to branch on. The model generates no prose, so there is nothing to parse out of a sentence. `-m` defaults to `decision-model-preview` and does **not** read `default_model`: this is a decision model, not a chat model.
+`--questions` declares a `type` per id — `choice` names an option, `noul` is a yes/no probability, `score` is a weighted level index. One row comes back per answer with its confidence, and `-o json` gives you `.answers.<id>.choice` to branch on. The model generates no prose, so there is nothing to parse out of a sentence. `-m` defaults to `decision-model` and does **not** read `default_model`: this is a decision model, not a chat model.
 
 **CI: destructive commands need `--yes`** 🔑
 

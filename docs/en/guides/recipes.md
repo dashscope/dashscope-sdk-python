@@ -181,7 +181,7 @@ from dashscope.resources.decision import ChoiceQuestion, NoulQuestion
 
 with Client() as client:
     resp = client.decision.create(
-        model="decision-model-preview",
+        model="decision-model",
         state={"ticket_id": "T-1001", "content": "I was charged twice"},
         questions={
             "department": ChoiceQuestion(
