@@ -79,8 +79,58 @@ publish automatically; execution is initiated by Agent Workflow tools.
 
 Configure inline creation with `multiagent.workflows` and fixed-version
 reuse with `multiagent.reuse_workflows` on Agent creation or update.
-Send all nested configuration you want to retain when updating an Agent;
-new Sessions must use the returned Agent version.
+When updating an Agent with `multiagent`, send all `agents`, `workflows`,
+and `reuse_workflows` fields you want to retain; new Sessions must use the
+returned Agent version.
+
+For `multiagent.advisor`, updates follow three-state semantics:
+
+1. Omit `advisor` to preserve the existing Advisor configuration.
+2. Pass `AdvisorConfig.enabled("<model_id>")` to enable or replace it.
+3. Explicitly pass `advisor=None` (or assign `agent.multiagent.advisor = None`)
+   to clear it.
+
+```python
+from dashscope.applications.agentstudio import AdvisorConfig
+from dashscope.applications.agentstudio.types import MultiAgentConfig
+
+# Retain existing agents/workflows/reuse_workflows from the current Agent.
+# Note: passing agents=[] clears the existing sub-agent roster (use it only
+# for Advisor-only agents).
+existing = agent.multiagent
+base = {
+    "agents": existing.agents if existing else [],
+    "workflows": existing.workflows if existing else None,
+    "reuse_workflows": existing.reuse_workflows if existing else None,
+}
+
+# 1) Preserve existing advisor while updating other multiagent fields
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base),
+)
+
+# 2) Enable or replace advisor
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(
+        **base,
+        advisor=AdvisorConfig.enabled("qwen3.8-max"),
+    ),
+)
+
+# 3) Explicitly clear advisor (or mutate existing.advisor = None)
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base, advisor=None),
+)
+```
 
 Workflow updates preserve omitted fields. Pass `description=None` to clear
 the description or `input_schema=None` (or `{}`) to clear input constraints.

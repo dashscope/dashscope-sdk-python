@@ -28,6 +28,7 @@ from typing import (
 )
 
 from dashscope.applications.agentstudio.constants import (
+    AdvisorType,
     SSEEventType,
     MessageRole,
     BlockType,
@@ -517,6 +518,27 @@ class DynamicWorkflow(BaseModel):
     )
 
 
+class AdvisorConfig(BaseModel):
+    """Advisor synchronous text consultation config (``multiagent.advisor``).
+
+    Only ``type`` (currently ``"enabled"``) and ``model`` (an exact fixed model
+    ID) are exposed. To clear advisor on update, pass ``advisor=None`` on
+    :class:`MultiAgentConfig`.
+    """
+
+    _fields = ("type", "model")
+
+    def __init__(self, **kwargs: Any) -> None:
+        if not kwargs.get("type"):
+            kwargs["type"] = AdvisorType.ENABLED
+        super().__init__(**kwargs)
+
+    @classmethod
+    def enabled(cls, model: str) -> "AdvisorConfig":
+        """Build an enabled advisor config for an exact fixed model ID."""
+        return cls(type=AdvisorType.ENABLED, model=model)
+
+
 class MultiAgentConfig(BaseModel):
     """Multi-agent coordinator config (the ``multiagent`` field).
 
@@ -526,9 +548,13 @@ class MultiAgentConfig(BaseModel):
     server-returned data, so it never fails to parse a valid agent).
     An empty list clears the roster. The agent version is snapshotted when
     a session is created; changes only affect new sessions.
+
+    Pass ``advisor=AdvisorConfig.enabled("<model_id>")`` to enable Advisor,
+    omit ``advisor`` on update to preserve the existing Advisor config, or
+    pass ``advisor=None`` explicitly to clear Advisor on update.
     """
 
-    _fields = ("type", "agents", "workflows", "reuse_workflows")
+    _fields = ("type", "agents", "workflows", "reuse_workflows", "advisor")
 
     def __init__(self, **kwargs: Any) -> None:
         if not kwargs.get("type"):
@@ -553,7 +579,36 @@ class MultiAgentConfig(BaseModel):
             kwargs["reuse_workflows"] = ReuseWorkflowsConfig(
                 **dict(reuse_workflows),
             )
+        self._advisor: Optional[AdvisorConfig] = None
+        explicit_null = "advisor" in kwargs and kwargs["advisor"] is None
+        advisor = kwargs.get("advisor")
+        if isinstance(advisor, Mapping):
+            kwargs["advisor"] = AdvisorConfig(**dict(advisor))
         super().__init__(**kwargs)
+        self._advisor_explicit_null = explicit_null
+
+    @property
+    def advisor(self) -> Optional[AdvisorConfig]:
+        """Advisor consultation config (``multiagent.advisor``)."""
+        return self._advisor
+
+    @advisor.setter
+    def advisor(self, value: Any) -> None:
+        if value is None:
+            self._advisor = None
+            self._advisor_explicit_null = True
+        elif isinstance(value, Mapping):
+            self._advisor = AdvisorConfig(**dict(value))
+            self._advisor_explicit_null = False
+        else:
+            self._advisor = value
+            self._advisor_explicit_null = False
+
+    def to_dict(self) -> Dict[str, Any]:
+        out = super().to_dict()
+        if self._advisor_explicit_null and self.advisor is None:
+            out["advisor"] = None
+        return out
 
 
 class ModelConfig(BaseModel):
@@ -718,6 +773,24 @@ class SkillVersion(BaseModel):
     )
 
 
+class AdvisorCapability(BaseModel):
+    """Frozen Advisor capability state on a Session."""
+
+    _fields = ("configured", "enabled", "reason")
+
+
+class SessionCapabilities(BaseModel):
+    """Frozen runtime capabilities snapshot on a Session."""
+
+    _fields = ("advisor",)
+
+    def __init__(self, **kwargs: Any) -> None:
+        advisor = kwargs.get("advisor")
+        if isinstance(advisor, Mapping):
+            kwargs["advisor"] = AdvisorCapability(**dict(advisor))
+        super().__init__(**kwargs)
+
+
 class Session(BaseModel):
     _fields = (
         "id",
@@ -727,6 +800,7 @@ class Session(BaseModel):
         "environment_id",
         "status",
         "stop_reason",
+        "capabilities",
         "resources",
         "metadata",
         "stats",
@@ -747,6 +821,9 @@ class Session(BaseModel):
         sr = kwargs.get("stop_reason")
         if isinstance(sr, Mapping):
             kwargs["stop_reason"] = StopReason(**dict(sr))
+        capabilities = kwargs.get("capabilities")
+        if isinstance(capabilities, Mapping):
+            kwargs["capabilities"] = SessionCapabilities(**dict(capabilities))
         usage = kwargs.get("usage")
         if isinstance(usage, Mapping):
             kwargs["usage"] = Usage(**dict(usage))
@@ -1347,9 +1424,11 @@ class Message(BaseModel):
 
     @property
     def thread_message_routing(self) -> Optional[Dict[str, str]]:
-        """Sub-agent routing from ``thread_message_sent`` / ``thread_message_received``
-        ``metadata``: ``to_session_thread_id`` / ``to_agent_name`` on sent,
-        ``from_session_thread_id`` / ``from_agent_name`` on received.
+        """Sub-agent and Advisor routing from ``thread_message_sent`` /
+        ``thread_message_received`` ``metadata``: ``to_session_thread_id`` /
+        ``to_agent_name`` on sent, ``from_session_thread_id`` /
+        ``from_agent_name`` on received, plus ``advisor_call_id`` and
+        ``result_event_id`` when present on Advisor events.
         ``None`` for other events."""
         if getattr(self, "type", None) not in (
             SSEEventType.THREAD_MESSAGE_SENT,
@@ -1362,6 +1441,8 @@ class Message(BaseModel):
             "to_agent_name",
             "from_session_thread_id",
             "from_agent_name",
+            "advisor_call_id",
+            "result_event_id",
         )
         return {k: md[k] for k in keys if k in md} or None
 
