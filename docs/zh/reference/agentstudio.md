@@ -104,8 +104,57 @@ agent = client.agents.create(
 `archive` 只设置归档标志；已归档资源仍可查询详情和历史版本。
 `list` 支持 `limit`、`page`、`include_archived`，`list_versions`
 支持 `limit`、`page`，均返回可继续迭代的游标分页对象。
-修改 Agent 时需完整发送要保留的 `multiagent` 配置，并在新 Session 中
-使用更新后的 Agent 版本。
+修改 Agent 并传入 `multiagent` 时，需完整发送要保留的 `agents`、
+`workflows` 和 `reuse_workflows` 配置，并在新 Session 中使用更新后的
+Agent 版本。
+
+`multiagent.advisor` 采用三态更新语义：
+
+1. 省略 `advisor`：保留现有 Advisor 配置；
+2. 传入 `AdvisorConfig.enabled("<model_id>")`：启用或替换 Advisor 配置；
+3. 显式传入 `advisor=None`（或赋值 `agent.multiagent.advisor = None`）：
+   清空 Advisor 配置。
+
+```python
+from dashscope.applications.agentstudio import AdvisorConfig
+from dashscope.applications.agentstudio.types import MultiAgentConfig
+
+# 从当前 Agent 保留已有的 agents / workflows / reuse_workflows。
+# 注意：传入 agents=[] 会清空现有子代理编队，仅适用于 Advisor-only 模式。
+existing = agent.multiagent
+base = {
+    "agents": existing.agents if existing else [],
+    "workflows": existing.workflows if existing else None,
+    "reuse_workflows": existing.reuse_workflows if existing else None,
+}
+
+# 1) 省略 advisor：保留现有配置
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base),
+)
+
+# 2) 启用或替换 advisor
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(
+        **base,
+        advisor=AdvisorConfig.enabled("qwen3.8-max"),
+    ),
+)
+
+# 3) 显式清空 advisor（也可直接赋值 existing.advisor = None）
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base, advisor=None),
+)
+```
 
 可运行的管理流程及 Agent 固定版本绑定示例见
 [Dynamic Workflow 指南](../guides/recipes.md#dynamic-workflow)。

@@ -40,6 +40,17 @@ class WorkflowPermissionType(StrEnum):
     DISABLED = "disabled"
 
 
+class AdvisorType(StrEnum):
+    """Advisor configuration type (``multiagent.advisor.type``)."""
+
+    # Enable synchronous text consultation via the built-in advisor tool.
+    ENABLED = "enabled"
+
+
+# Reserved thread/agent identifier used by the built-in Advisor sub-thread.
+ADVISOR_AGENT_NAME = "bailian.advisor"
+
+
 class DynamicWorkflowType(StrEnum):
     """Resource type returned by the Dynamic Workflow management API."""
 
