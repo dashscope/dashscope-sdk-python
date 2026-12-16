@@ -51,6 +51,10 @@ from dashscope.applications.agentstudio.resources.session_events import (
     _AioTypedEventStream,
     _TypedEventStream,
 )
+from dashscope.applications.agentstudio.resources.session_inbox import (
+    AsyncSessionInbox,
+    SessionInbox,
+)
 from dashscope.applications.agentstudio.resources.sessions import (
     Sessions,
     AsyncSessions,
@@ -95,6 +99,8 @@ __all__ = [
     "AsyncSessions",
     "SessionEvents",
     "AsyncSessionEvents",
+    "SessionInbox",
+    "AsyncSessionInbox",
     "Vaults",
     "AsyncVaults",
     "MemoryStores",

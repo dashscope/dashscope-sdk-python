@@ -41,6 +41,7 @@ from dashscope.applications.agentstudio.constants import (
     BlockType,
     SessionStatus,
     SSEEventType,
+    DeliveryMode,
 )
 
 _TERMINAL_STATUSES = (
@@ -85,11 +86,19 @@ class SessionEvents:
         self,
         session_id: str,
         events: Sequence[Mapping[str, Any]],
+        delivery: Optional[DeliveryMode] = None,
     ) -> Dict[str, Any]:
-        """Send events to a session."""
+        """Send events to a session.
+
+        ``delivery`` is optional: ``"next_turn"`` (default) queues a message
+        sent while a turn runs; ``"steer"`` injects it into the running turn.
+        """
         if not events:
             raise ValueError("events must contain at least 1 entry")
-        body = SessionEventSendParams(input=events).to_dict()
+        body = SessionEventSendParams(
+            input=events,
+            delivery=delivery,
+        ).to_dict()
         resp = self._client.transport.request(
             "POST",
             _events_path(session_id),
@@ -279,10 +288,14 @@ class AsyncSessionEvents:
         self,
         session_id: str,
         events: Sequence[Mapping[str, Any]],
+        delivery: Optional[DeliveryMode] = None,
     ) -> Dict[str, Any]:
         if not events:
             raise ValueError("events must contain at least 1 entry")
-        body = SessionEventSendParams(input=events).to_dict()
+        body = SessionEventSendParams(
+            input=events,
+            delivery=delivery,
+        ).to_dict()
         resp = await self._client.transport.request(
             "POST",
             _events_path(session_id),

@@ -58,6 +58,33 @@ used the same way through `AsyncClient`.
 
 ::: dashscope.applications.agentstudio.resources.session_events.AsyncSessionEvents
 
+## Session Inbox
+
+Messages submitted while a turn is running wait as `next_turn` by default.
+Use `client.sessions.inbox.list(session_id)` to read pending items plus the
+terminal `steered` projection. Steering a waiting message guides it into the
+currently running turn — it does not introduce a new turn or interrupt
+model/tool execution.
+
+```python
+inbox = client.sessions.inbox.list(session_id)
+if inbox.items:
+    result = client.sessions.inbox.steer(
+        session_id,
+        inbox.items[0].event_id,
+    )
+```
+
+Use `edit(..., expected_version=...)` for optimistic-concurrency edits and
+`cancel(...)` to withdraw a pending item. Async clients expose the same
+methods on `client.sessions.inbox`.
+
+::: dashscope.applications.agentstudio.resources.session_inbox.SessionInbox
+::: dashscope.applications.agentstudio.resources.session_inbox.AsyncSessionInbox
+::: dashscope.applications.agentstudio.InboxList
+::: dashscope.applications.agentstudio.InboxItem
+::: dashscope.applications.agentstudio.InboxPatchResult
+
 ::: dashscope.applications.agentstudio.resources.session_threads.SessionThreads
 
 ::: dashscope.applications.agentstudio.resources.session_threads.AsyncSessionThreads
