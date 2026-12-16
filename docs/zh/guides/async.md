@@ -47,6 +47,11 @@ async def inspect_tasks(client, task_id):
 
 同步 `Client` 使用相同的方法，不加 `await`。创建和取消仍在原资源的 `.jobs` 上；兼容 Batch、模型调优和压缩有各自的查询入口。
 
+??? example "async_task_query.py（同步统一任务查询）"
+    ```python
+    --8<-- "examples/02_advanced_engineering/async_task_query.py"
+    ```
+
 ## 用任务通知减少轮询
 
 EventBridge 可将任务完成事件投递给配置好的 HTTP 接收端或 RocketMQ。这不是 `jobs.create()` 的 `callback_url` 参数，SDK 也不配置事件规则。应用先验证投递来源并去重，再与提交时保存的任务 ID、地域和工作空间匹配。通知仅作为唤醒信号，查询真实结果时，用 `await client.jobs.fetch(已保存的任务ID)` 和提交时的客户端配置，不从消息里选取 URL 或凭证。

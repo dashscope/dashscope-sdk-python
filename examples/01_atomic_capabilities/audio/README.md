@@ -49,6 +49,18 @@ python -m examples.01_atomic_capabilities.audio.asr_file \
   --task-id "$TASK_ID" --output-dir "$OUT/batch-resumed"
 ```
 
+## asr_tasks.py — 转写任务列表与取消
+
+接口：`client.audio.asr.jobs.list()` / `jobs.cancel()`。只读查询与取消，不提交新任务；地域和工作空间需与提交时一致。
+
+```bash
+# 按模型分页列出转写任务（不指定 --model 时可能包含其他任务类型）
+python -m examples.01_atomic_capabilities.audio.asr_tasks --list --model paraformer-v2
+
+# 取消仍在排队且支持取消的任务；能否取消以服务端为准
+python -m examples.01_atomic_capabilities.audio.asr_tasks --cancel "$TASK_ID"
+```
+
 ## asr_http_stream.py — RESTful 流式返回识别
 
 接口：`client.transport.open_stream()`，POST `/services/aigc/multimodal-generation/generation`，通过 SSE 接收文本。默认模型：`qwen-audio-3.1-asr-flash`。
@@ -220,7 +232,7 @@ python -m examples.01_atomic_capabilities.audio.connection_reuse tts \
 
 ## tingwu.py — 听悟任务
 
-接口：`client.tingwu`。听悟离线任务与实时会话示例。
+接口：`client.tingwu`。听悟离线任务与实时会话示例。离线提交用 `client.tingwu.create(...)`（`call` 的别名，与其他资源的 `jobs.create` 命名一致）。
 
 ## _common.py — 本地音频工具
 

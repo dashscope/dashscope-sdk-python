@@ -133,6 +133,7 @@ Uniform style: `client = dashscope.Client()` (reads the key from the `DASHSCOPE_
 | `circuit_breaker_retry.py` | Circuit breaker + multi-region disaster recovery: on top of the SDK's built-in Retry-After backoff, per-region CLOSED/OPEN/HALF_OPEN breaking with automatic failover; the demo uses mock transports (primary region 503, secondary 200) and runs offline | No |
 | `management_client.py` | Control plane: read-only RAM OpenAPI queries via `ManagementClient` (workspaces / API keys / billing / TokenPlan). Needs `pip install 'dashscope[management]'` and Alibaba Cloud AK/STS credentials — not a DashScope API key | Yes |
 | `region_router.py` | Cross-region discovery: which regions serve a model, via `RegionRouter` over explicit per-region `Client`s. Discovery only — no inference routing, no automatic fallback | Yes |
+| `async_task_query.py` | Unified read-only task query: `client.jobs.fetch` / `list` / `wait` on a saved task ID from any native resource; `--wait` polls with backoff until the task finishes | Yes |
 
 ## 03_agent_recipes — Agent recipes
 

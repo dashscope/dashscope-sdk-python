@@ -133,6 +133,7 @@ examples/
 | `circuit_breaker_retry.py` | 熔断器 + 多地域容灾：在 SDK 内置的 Retry-After 退避之上，按地域 CLOSED/OPEN/HALF_OPEN 熔断并自动切换；演示用 mock transport（主地域 503、副地域 200），离线可运行 | 否 |
 | `management_client.py` | 管控面：通过 `ManagementClient` 只读查询 RAM OpenAPI（工作空间 / API Key / 账单 / TokenPlan）。需 `pip install 'dashscope[management]'` 与阿里云 AK/STS 凭证——不是 DashScope API Key | 是 |
 | `region_router.py` | 跨地域发现：基于显式提供的分地域 `Client`，通过 `RegionRouter` 查询哪些地域提供某模型。仅做发现——不做推理路由、不自动回退 | 是 |
+| `async_task_query.py` | 统一只读任务查询：对任意原生资源保存的任务 ID 使用 `client.jobs.fetch` / `list` / `wait`；`--wait` 退避轮询直到任务结束 | 是 |
 
 ## 03_agent_recipes —— Agent 配方
 

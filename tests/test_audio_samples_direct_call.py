@@ -51,6 +51,7 @@ NAMES = sorted(
         "realtime_live",
         "translate_media",
         "tts_generate",
+        "asr_tasks",
     }
 )
 REALTIME = [realtime_omni, realtime_qwen_audio, realtime_translation]

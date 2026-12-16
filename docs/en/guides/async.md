@@ -47,6 +47,11 @@ async def inspect_tasks(client, task_id):
 
 The synchronous `Client` has the same methods, without `await`. Submit or cancel through the original resource's `.jobs`. Compatible Batch, fine-tuning, and compression have their own query APIs.
 
+??? example "async_task_query.py (synchronous unified task query)"
+    ```python
+    --8<-- "examples/02_advanced_engineering/async_task_query.py"
+    ```
+
 ## Use task notifications to reduce polling
 
 EventBridge can deliver completion events to a configured HTTP receiver or RocketMQ. This is not a `callback_url` argument to `jobs.create()`; the SDK does not configure event rules. Authenticate and deduplicate delivery, then match it to the task ID, region, and workspace saved at submission. Treat the notification as a wake-up signal. Use `await client.jobs.fetch(saved_task_id)` with the submission client configuration; never take an endpoint or credentials from the event.

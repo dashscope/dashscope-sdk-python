@@ -20,6 +20,11 @@ Use `client.audio.tts.http.generate(text_prompt=...)` for `qwen-audio-3.1-tts-ne
 
 List transcription tasks with `client.audio.asr.jobs.list(model_name="paraformer-v2")`. Listing uses the shared native task endpoint; without a model filter, the page can include other task types. To cancel a pending transcription that supports cancellation, use `.jobs.cancel(task_id)`; it does not wait, and the service decides whether cancellation is allowed. The same methods are available on `AsyncClient`.
 
+??? example "asr_tasks.py (list and cancel transcription tasks)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/audio/asr_tasks.py"
+    ```
+
 ## Translate recorded audio or video
 
 `qwen3-livetranslate-flash` uses `Client(protocol="openai").chat.completions.create(stream=True)`, not WebSocket, WebRTC, or `/tasks`. Send a single user message with `input_audio` (including its `format`) or `video_url`. Put `translation_options` and `modalities` in `extra_body`. For WAV audio, also pass `audio={"voice": "Cherry", "format": "wav"}` and read each `chunk.delta.audio["data"]` base64 fragment. Usage-only frames have no `delta`. This example counts audio fragments without writing files.

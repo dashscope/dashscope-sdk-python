@@ -4,7 +4,9 @@
 
 import json
 import runpy
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -484,3 +486,108 @@ def test_upload_media_rejects_missing_file(monkeypatch, tmp_path):
             "main"
         ](["--file", str(tmp_path / "absent.png")])
     assert exc.value.code == 2
+
+
+# --- asr_tasks.py: transcription task listing and cancellation ---
+
+
+def test_asr_tasks_lists_transcription_page(monkeypatch, capsys):
+    def handler(req):
+        assert req.method == "GET"
+        assert req.url.path == "/api/v1/tasks"
+        assert req.url.params["model_name"] == "paraformer-v2"
+        assert req.url.params["page_no"] == "1"
+        assert req.url.params["page_size"] == "10"
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-1",
+                "total": 11,
+                "page_no": 1,
+                "page_size": 10,
+                "tasks": [
+                    {"task_id": "task-9", "task_status": "SUCCEEDED"},
+                ],
+            },
+        )
+
+    _run(monkeypatch, _ROOT / "audio/asr_tasks.py", ["--list"], handler)
+    assert capsys.readouterr().out.splitlines() == [
+        "total: 11",
+        "task-9: SUCCEEDED",
+    ]
+
+
+def test_asr_tasks_cancels_pending_task(monkeypatch, capsys):
+    def handler(req):
+        assert req.method == "POST"
+        assert req.url.path == "/api/v1/tasks/demo-task/cancel"
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-1",
+                "output": {
+                    "task_id": "demo-task",
+                    "task_status": "CANCELED",
+                },
+            },
+        )
+
+    _run(
+        monkeypatch,
+        _ROOT / "audio/asr_tasks.py",
+        ["--cancel", "demo-task"],
+        handler,
+    )
+    assert capsys.readouterr().out.splitlines() == [
+        "task demo-task: CANCELED",
+    ]
+
+
+def test_asr_tasks_rejects_url_task_id(monkeypatch):
+    _no_client(monkeypatch)
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(_ROOT / "audio/asr_tasks.py"))["main"](
+            ["--cancel", "https://evil.test/x"],
+        )
+    assert exc.value.code == 2
+
+
+# --- tingwu.py: offline submission uses the create alias ---
+
+
+class _RecordingTingWu:
+    def __init__(self):
+        self.offline_calls = []
+
+    def create(self, **kwargs):
+        self.offline_calls.append(kwargs)
+        return SimpleNamespace(is_error=False, output={"task_id": "tw-1"})
+
+    def realtime(self, **kwargs):
+        session = SimpleNamespace(
+            send_audio_frame=lambda data: None,
+            stop=lambda: None,
+            events=lambda: iter(["demo-event"]),
+        )
+        return nullcontext(session)
+
+
+def test_tingwu_example_uses_create_alias(monkeypatch, capsys):
+    tingwu = _RecordingTingWu()
+    client = SimpleNamespace(tingwu=tingwu)
+    monkeypatch.setattr(dashscope, "Client", lambda: client)
+    monkeypatch.setenv(
+        "DASHSCOPE_DEMO_AUDIO",
+        str(
+            Path(__file__).resolve().parents[1] / "tests/data/asr_example.wav",
+        ),
+    )
+    runpy.run_path(str(_ROOT / "audio/tingwu.py"), run_name="__main__")
+    assert len(tingwu.offline_calls) == 1
+    call = tingwu.offline_calls[0]
+    assert call["model"] == "tingwu-automotive-service-inspection"
+    assert call["input"]["fileUrl"] == "http://demo.com/test.mp3"
+    out = capsys.readouterr().out
+    assert "----- offline call -----" in out
+    assert "{'task_id': 'tw-1'}" in out

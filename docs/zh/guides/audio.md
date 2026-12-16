@@ -20,6 +20,11 @@ description: "按任务选择 HTTP 或 WebSocket，完成语音合成、识别�
 
 用 `client.audio.asr.jobs.list(model_name="paraformer-v2")` 按模型查询转写任务。列表走原生任务接口，不指定模型时也可能包含其他任务。用 `.jobs.cancel(task_id)` 取消支持取消且仍在排队的任务；调用不会等待，能否取消以服务端为准。`AsyncClient` 提供相同方法。
 
+??? example "asr_tasks.py（转写任务列表与取消）"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/audio/asr_tasks.py"
+    ```
+
 ## 非实时音视频翻译
 
 `qwen3-livetranslate-flash` 复用 `Client(protocol="openai").chat.completions.create(stream=True)`；不是 WebSocket、WebRTC 或 `/tasks`。传一条用户消息，内容为 `input_audio`（含 `format`）或 `video_url`。在 `extra_body` 中设置 `translation_options` 与 `modalities`。需要音频时，再传 `audio={"voice": "Cherry", "format": "wav"}`，逐个读取 `chunk.delta.audio["data"]` 中的 Base64 片段；用量帧没有 `delta`。本示例仅统计音频分片，不会落盘。
