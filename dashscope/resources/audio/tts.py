@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import dataclass
 from typing import (
     Any,
     Dict,
     Generator,
     Iterator,
     List,
+    Literal,
     Mapping,
     Optional,
     Union,
+    overload,
 )
 
 from dashscope.resources.audio.http_tts import HttpTts
@@ -37,7 +40,9 @@ from dashscope.transport.ws import (
 from dashscope.transport.ws_connection import WsConnection, WsTask
 
 __all__ = [
+    "SynthesisResult",
     "SynthesisSession",
+    "SynthesisStream",
     "Tts",
 ]
 
@@ -148,6 +153,16 @@ class SynthesisSession:
         if self._closed or self._session is None:
             raise RuntimeError("synthesis session is not open")
         return self._session
+
+    @property
+    def task_id(self) -> Optional[str]:
+        """当前任务 ID；建连前为 None，关闭后仍可读取。"""
+        return self._session.task_id if self._session is not None else None
+
+    @property
+    def request_id(self) -> Optional[str]:
+        """最近的请求 ID；服务端未提供时沿用底层任务 ID。"""
+        return self._session.request_id if self._session is not None else None
 
     def start(self) -> "SynthesisSession":
         """Open the connection and wait for the task-started handshake."""
@@ -285,6 +300,91 @@ class SynthesisSession:
                 self._session.close()
 
 
+@dataclass(frozen=True)
+class SynthesisResult:
+    """完整音频及本次调用的指标；首包延迟单位为毫秒。"""
+
+    audio: bytes
+    task_id: Optional[str] = None
+    request_id: Optional[str] = None
+    first_package_delay: Optional[float] = None
+    usage: Optional[Dict[str, Any]] = None
+    last_response: Optional[Dict[str, Any]] = None
+
+
+class SynthesisStream(Iterator[bytes]):
+    """带会话指标的音频迭代器，每次调用独立持有一个合成会话。
+
+    首次迭代时建连；读完、异常或 close() 时关闭。提前退出迭代时
+    应使用 with 或显式 close()。关闭后仍可读取已收到的指标。
+    """
+
+    def __init__(self, session: SynthesisSession, text: str) -> None:
+        self._session = session
+        self._text = text
+        self._closed = False
+        self._inner = self._iterate()
+
+    @property
+    def task_id(self) -> Optional[str]:
+        """当前任务 ID，首次迭代前为 None。"""
+        return self._session.task_id
+
+    @property
+    def request_id(self) -> Optional[str]:
+        """最近的请求 ID，首次迭代前为 None。"""
+        return self._session.request_id
+
+    @property
+    def first_package_delay(self) -> Optional[float]:
+        """首次发送文本到首次读取音频的毫秒数，不包含建连耗时。"""
+        return self._session.first_package_delay
+
+    @property
+    def usage(self) -> Optional[Dict[str, Any]]:
+        """最近收到的用量；读完整个流后才可取得最终用量。"""
+        return self._session.usage
+
+    @property
+    def last_response(self) -> Optional[Dict[str, Any]]:
+        """最近收到的服务端响应，包含 header 和 payload。"""
+        return self._session.last_response
+
+    def _iterate(self) -> Generator[bytes, None, None]:
+        try:
+            with self._session:
+                self._session.send_text(self._text)
+                self._session.stop()
+                yield from self._session.audio_chunks()
+        finally:
+            self._closed = True
+
+    def __iter__(self) -> "SynthesisStream":
+        return self
+
+    def __next__(self) -> bytes:
+        if self._closed:
+            raise StopIteration
+        return next(self._inner)
+
+    def __enter__(self) -> "SynthesisStream":
+        if self._closed:
+            raise RuntimeError("synthesis stream is closed")
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """释放连接，保留指标；可重复调用，未开始的流不会建连。"""
+        if not self._closed:
+            self._closed = True
+            try:
+                self._inner.close()
+            finally:
+                self._session.close()
+
+
 class Tts:
     """Speech synthesis (one-shot + streaming) over websocket."""
 
@@ -340,6 +440,7 @@ class Tts:
             workspace=workspace,
         )
 
+    @overload
     def synthesize(
         self,
         text: str,
@@ -360,29 +461,196 @@ class Tts:
         headers: Optional[Mapping[str, str]] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
+        with_response: Literal[False] = False,
     ) -> bytes:
-        """Synthesize the whole text; returns the concatenated audio."""
-        return b"".join(
-            self.stream(
-                text,
-                model=model,
-                voice=voice,
-                format=format,
-                sample_rate=sample_rate,
-                volume=volume,
-                rate=rate,
-                pitch=pitch,
-                language_hints=language_hints,
-                enable_ssml=enable_ssml,
-                parameters=parameters,
-                ws_url=ws_url,
-                connector=connector,
-                timeout=timeout,
-                headers=headers,
-                api_key=api_key,
-                workspace=workspace,
-            ),
+        ...
+
+    @overload
+    def synthesize(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: Literal[True],
+    ) -> SynthesisResult:
+        ...
+
+    @overload
+    def synthesize(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: bool,
+    ) -> Union[bytes, SynthesisResult]:
+        ...
+
+    def synthesize(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: bool = False,
+    ) -> Union[bytes, SynthesisResult]:
+        """合成完整音频；with_response=True 时同时返回本次调用的指标。
+
+        默认返回 bytes。完整响应包含 audio、task_id、request_id、
+        first_package_delay（毫秒）、usage 和 last_response。
+        无音频时首包延迟为 None；合成失败时仍抛出原有异常。
+        """
+        stream = self.stream(
+            text,
+            model=model,
+            voice=voice,
+            format=format,
+            sample_rate=sample_rate,
+            volume=volume,
+            rate=rate,
+            pitch=pitch,
+            language_hints=language_hints,
+            enable_ssml=enable_ssml,
+            parameters=parameters,
+            ws_url=ws_url,
+            connector=connector,
+            timeout=timeout,
+            headers=headers,
+            api_key=api_key,
+            workspace=workspace,
+            with_response=with_response,
         )
+        if not isinstance(stream, SynthesisStream):
+            return b"".join(stream)
+        # pylint 将 overload 签名误推断为 None；此处已经验证实际类型。
+        with stream:  # pylint: disable=not-context-manager
+            audio = b"".join(stream)
+        return SynthesisResult(
+            audio=audio,
+            task_id=stream.task_id,
+            request_id=stream.request_id,
+            first_package_delay=stream.first_package_delay,
+            usage=stream.usage,
+            last_response=stream.last_response,
+        )
+
+    @overload
+    def stream(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: Literal[False] = False,
+    ) -> Iterator[bytes]:
+        ...
+
+    @overload
+    def stream(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: Literal[True],
+    ) -> SynthesisStream:
+        ...
+
+    @overload
+    def stream(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: bool,
+    ) -> Union[Iterator[bytes], SynthesisStream]:
+        ...
 
     def stream(
         self,
@@ -404,26 +672,40 @@ class Tts:
         headers: Optional[Mapping[str, str]] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
-    ) -> Iterator[bytes]:
-        """Yield audio chunks as they arrive."""
-        with self.connect(
-            model=model,
-            voice=voice,
-            format=format,
-            sample_rate=sample_rate,
-            volume=volume,
-            rate=rate,
-            pitch=pitch,
-            language_hints=language_hints,
-            enable_ssml=enable_ssml,
-            parameters=parameters,
-            ws_url=ws_url,
-            connector=connector,
-            timeout=timeout,
-            headers=headers,
-            api_key=api_key,
-            workspace=workspace,
-        ) as session:
-            session.send_text(text)
-            session.stop()
-            yield from session.audio_chunks()
+        with_response: bool = False,
+    ) -> Union[Iterator[bytes], SynthesisStream]:
+        """逐块返回音频；with_response=True 时可直接读取流对象的指标。
+
+        两种模式均在首次迭代时建连，每块数据仍为 bytes。完整响应
+        模式支持 with 和 close()，关闭后指标仍可读取。提前退出时
+        用量可能不完整；读完全部音频后才能取得最终用量。
+        """
+        options: Dict[str, Any] = {
+            "model": model,
+            "voice": voice,
+            "format": format,
+            "sample_rate": sample_rate,
+            "volume": volume,
+            "rate": rate,
+            "pitch": pitch,
+            "language_hints": language_hints,
+            "enable_ssml": enable_ssml,
+            "parameters": parameters,
+            "ws_url": ws_url,
+            "connector": connector,
+            "timeout": timeout,
+            "headers": headers,
+            "api_key": api_key,
+            "workspace": workspace,
+        }
+        if with_response:
+            return SynthesisStream(self.connect(**options), text)
+        return self._audio_stream(text, options)
+
+    def _audio_stream(
+        self,
+        text: str,
+        options: Dict[str, Any],
+    ) -> Generator[bytes, None, None]:
+        with SynthesisStream(self.connect(**options), text) as stream:
+            yield from stream

@@ -48,7 +48,7 @@ class FakeWebSocket:
     def recv(self):
         self.recv_count += 1
         frame = self.inbox.pop(0) if self.inbox else None
-        if isinstance(frame, Exception):
+        if isinstance(frame, BaseException):
             raise frame  # pylint: disable=raising-bad-type
         if isinstance(frame, dict):
             header = frame.get("header")
@@ -188,9 +188,23 @@ def test_audio_chunks_retains_latest_usage_and_terminal_response(client):
         assert session.first_package_delay >= 0
 
 
-@pytest.mark.parametrize("method", ["connect", "stream", "synthesize"])
+@pytest.mark.parametrize(
+    "method,with_response",
+    [
+        ("connect", False),
+        ("stream", False),
+        ("synthesize", False),
+        ("stream", True),
+        ("synthesize", True),
+    ],
+)
 @pytest.mark.parametrize("timeout", [None, 7])
-def test_parameters_headers_and_timeout_passthrough(client, method, timeout):
+def test_parameters_headers_and_timeout_passthrough(
+    client,
+    method,
+    with_response,
+    timeout,
+):
     ws = FakeWebSocket(
         [
             _event("task-started"),
@@ -229,10 +243,18 @@ def test_parameters_headers_and_timeout_passthrough(client, method, timeout):
             session.send_text("hello")
             session.stop()
             assert list(session.audio_chunks()) == [b"audio"]
-    elif method == "stream":
-        assert list(client.audio.tts.stream("hello", **kwargs)) == [b"audio"]
     else:
-        assert client.audio.tts.synthesize("hello", **kwargs) == b"audio"
+        result = getattr(client.audio.tts, method)(
+            "hello",
+            with_response=with_response,
+            **kwargs,
+        )
+        if method == "stream":
+            assert list(result) == [b"audio"]
+        elif with_response:
+            assert result.audio == b"audio"
+        else:
+            assert result == b"audio"
 
     assert ws.sent[0]["payload"]["model"] == "cosyvoice-v3-plus"
     assert ws.sent[0]["payload"]["parameters"] == {
@@ -536,3 +558,273 @@ def test_caller_thread_receives_while_another_sends(client):
                 ),
             ]
     assert ws.close_count == 1
+
+
+@pytest.mark.parametrize("method", ["synthesize", "stream"])
+def test_explicit_without_response_preserves_audio_only(client, method):
+    ws = FakeWebSocket(
+        [_event("task-started"), b"a", b"b", _event("task-finished")],
+    )
+    output = getattr(client.audio.tts, method)(
+        "hello",
+        connector=lambda url, headers: ws,
+        with_response=False,
+    )
+    if method == "synthesize":
+        assert isinstance(output, bytes)
+        assert output == b"ab"
+    else:
+        from types import GeneratorType
+
+        assert isinstance(output, GeneratorType)
+        assert ws.sent == []
+        assert list(output) == [b"a", b"b"]
+    assert ws.close_count == 1
+
+
+def test_synthesize_with_response_returns_audio_and_final_metrics(
+    client,
+    monkeypatch,
+):
+    finished = _event("task-finished", {"usage": {"characters": 5}})
+    finished["header"]["request_id"] = "r-final"
+    ws = FakeWebSocket(
+        [
+            _event("task-started"),
+            _event("result-generated", {"usage": {"characters": 2}}),
+            b"first",
+            b"second",
+            finished,
+        ],
+    )
+    clock = iter([10.0, 10.25])
+    monkeypatch.setattr(
+        "dashscope.resources.audio.tts.time.monotonic",
+        lambda: next(clock),
+    )
+    result = client.audio.tts.synthesize(
+        "hello",
+        connector=lambda url, headers: ws,
+        with_response=True,
+    )
+    from dashscope.resources.audio import SynthesisResult
+
+    assert isinstance(result, SynthesisResult)
+    assert result.audio == b"firstsecond"
+    assert result.task_id == ws.sent[0]["header"]["task_id"]
+    assert result.request_id == "r-final"
+    assert result.first_package_delay == pytest.approx(250)
+    assert result.usage == {"characters": 5}
+    assert result.last_response["header"]["event"] == "task-finished"
+    assert ws.close_count == 1
+
+
+def test_stream_with_response_updates_metrics_and_retains_them_after_close(
+    client,
+    monkeypatch,
+):
+    finished = _event("task-finished", {"usage": {"characters": 5}})
+    finished["header"]["request_id"] = "r-final"
+    ws = FakeWebSocket(
+        [
+            _event("task-started"),
+            _event("result-generated", {"usage": {"characters": 2}}),
+            b"first",
+            b"second",
+            finished,
+        ],
+    )
+    clock = iter([10.0, 10.25])
+    monkeypatch.setattr(
+        "dashscope.resources.audio.tts.time.monotonic",
+        lambda: next(clock),
+    )
+    stream = client.audio.tts.stream(
+        "hello",
+        connector=lambda url, headers: ws,
+        with_response=True,
+    )
+    from dashscope.resources.audio import SynthesisStream
+
+    assert isinstance(stream, SynthesisStream)
+    assert iter(stream) is stream
+    assert stream.task_id is None
+    assert stream.request_id is None
+    assert stream.first_package_delay is None
+    assert stream.usage is None
+    assert stream.last_response is None
+    with stream:
+        assert ws.sent == []
+        assert next(stream) == b"first"
+        task_id = stream.task_id
+        assert task_id == ws.sent[0]["header"]["task_id"]
+        assert stream.request_id == "r"
+        assert stream.first_package_delay == pytest.approx(250)
+        assert stream.usage == {"characters": 2}
+        assert list(stream) == [b"second"]
+        assert ws.close_count == 1
+    assert stream.task_id == task_id
+    assert stream.request_id == "r-final"
+    assert stream.first_package_delay == pytest.approx(250)
+    assert stream.usage == {"characters": 5}
+    assert stream.last_response["header"]["event"] == "task-finished"
+    stream.close()
+    assert list(stream) == []
+    assert ws.close_count == 1
+
+
+@pytest.mark.parametrize("method", ["synthesize", "stream"])
+def test_with_response_without_audio_has_no_first_package_delay(
+    client,
+    method,
+):
+    ws = FakeWebSocket([_event("task-started"), _event("task-finished")])
+    result = getattr(client.audio.tts, method)(
+        "",
+        connector=lambda url, headers: ws,
+        with_response=True,
+    )
+    if method == "stream":
+        assert list(result) == []
+    else:
+        assert result.audio == b""
+    assert result.task_id == ws.sent[0]["header"]["task_id"]
+    assert result.request_id == "r"
+    assert result.first_package_delay is None
+    assert result.usage is None
+    assert result.last_response["header"]["event"] == "task-finished"
+    assert ws.close_count == 1
+
+
+@pytest.mark.parametrize("ending", ["close", "caller_error"])
+def test_response_stream_early_exit_retains_partial_metrics(client, ending):
+    ws = FakeWebSocket(
+        [
+            _event("task-started"),
+            _event("result-generated", {"usage": {"characters": 2}}),
+            b"first",
+            _event("task-finished", {"usage": {"characters": 5}}),
+        ],
+    )
+    stream = client.audio.tts.stream(
+        "hello",
+        connector=lambda url, headers: ws,
+        with_response=True,
+    )
+    if ending == "close":
+        assert next(stream) == b"first"
+        stream.close()
+    else:
+        with pytest.raises(ValueError, match="caller failed"):
+            with stream:
+                assert next(stream) == b"first"
+                raise ValueError("caller failed")
+    assert list(stream) == []
+    assert stream.task_id == ws.sent[0]["header"]["task_id"]
+    assert stream.request_id == "r"
+    assert stream.first_package_delay >= 0
+    assert stream.usage == {"characters": 2}
+    assert stream.last_response["header"]["event"] == "result-generated"
+    assert ws.close_count == 1
+
+
+def test_response_stream_close_before_iteration_does_not_start_task(client):
+    ws = FakeWebSocket([_event("task-started")])
+    stream = client.audio.tts.stream(
+        "hello",
+        connector=lambda url, headers: ws,
+        with_response=True,
+    )
+    stream.close()
+    stream.close()
+    assert list(stream) == []
+    assert ws.sent == []
+    assert ws.close_count == 0
+    assert stream.task_id is None
+    assert stream.first_package_delay is None
+    with pytest.raises(RuntimeError, match="closed"):
+        with stream:
+            pytest.fail("closed stream must not be entered")
+
+
+@pytest.mark.parametrize("method", ["synthesize", "stream"])
+@pytest.mark.parametrize("during_start", [False, True])
+def test_with_response_propagates_task_failure(client, method, during_start):
+    failed = _event("task-failed")
+    failed["header"].update(
+        request_id="r-failed",
+        error_code="InvalidParameter",
+        error_message="bad text",
+    )
+    frames = [failed] if during_start else [_event("task-started"), failed]
+    ws = FakeWebSocket(frames)
+    with pytest.raises(BadRequestError, match="bad text") as caught:
+        result = getattr(client.audio.tts, method)(
+            "hello",
+            connector=lambda url, headers: ws,
+            with_response=True,
+        )
+        if method == "stream":
+            list(result)
+    assert caught.value.request_id == "r-failed"
+    assert caught.value.body["header"]["event"] == "task-failed"
+    assert ws.close_count == 1
+    if method == "stream":
+        assert result.request_id == "r-failed"
+        assert result.task_id == ws.sent[0]["header"]["task_id"]
+        assert result.last_response["header"]["event"] == "task-failed"
+        assert list(result) == []
+
+
+@pytest.mark.parametrize("error_type", [KeyboardInterrupt, SystemExit])
+def test_response_stream_interrupted_receive_closes_connection(
+    client,
+    error_type,
+):
+    ws = FakeWebSocket([_event("task-started"), error_type("interrupted")])
+    stream = client.audio.tts.stream(
+        "hello",
+        connector=lambda url, headers: ws,
+        with_response=True,
+    )
+    with pytest.raises(error_type, match="interrupted"):
+        next(stream)
+    assert ws.close_count == 1
+    assert list(stream) == []
+    assert stream.request_id == "r"
+
+
+def test_response_streams_keep_interleaved_task_metrics_isolated(client):
+    first = FakeWebSocket(
+        [
+            _event("task-started"),
+            b"first",
+            _event("task-finished", {"usage": {"characters": 1}}),
+        ],
+    )
+    second_finished = _event("task-finished", {"usage": {"characters": 2}})
+    second_finished["header"]["request_id"] = "r-second"
+    second = FakeWebSocket(
+        [_event("task-started"), b"second", second_finished],
+    )
+    with client.audio.tts.stream(
+        "first",
+        connector=lambda url, headers: first,
+        with_response=True,
+    ) as first_stream, client.audio.tts.stream(
+        "second",
+        connector=lambda url, headers: second,
+        with_response=True,
+    ) as second_stream:
+        assert next(first_stream) == b"first"
+        assert next(second_stream) == b"second"
+        assert list(second_stream) == []
+        assert list(first_stream) == []
+    assert first_stream.task_id != second_stream.task_id
+    assert first_stream.request_id == "r"
+    assert first_stream.usage == {"characters": 1}
+    assert second_stream.request_id == "r-second"
+    assert second_stream.usage == {"characters": 2}
+    assert first_stream.first_package_delay >= 0
+    assert second_stream.first_package_delay >= 0
+    assert first.close_count == second.close_count == 1
