@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -574,9 +575,7 @@ def test_explicit_without_response_preserves_audio_only(client, method):
         assert isinstance(output, bytes)
         assert output == b"ab"
     else:
-        from types import GeneratorType
-
-        assert isinstance(output, GeneratorType)
+        assert isinstance(output, Iterator)
         assert ws.sent == []
         assert list(output) == [b"a", b"b"]
     assert ws.close_count == 1
@@ -726,6 +725,103 @@ def test_response_stream_early_exit_retains_partial_metrics(client, ending):
     assert stream.usage == {"characters": 2}
     assert stream.last_response["header"]["event"] == "result-generated"
     assert ws.close_count == 1
+
+
+@pytest.mark.parametrize("release_on_close", [False, True])
+def test_response_stream_close_wakes_another_threads_receive(
+    client,
+    release_on_close,
+):
+    class BlockingWebSocket(FakeWebSocket):
+        def __init__(self):
+            super().__init__(
+                [
+                    _event("task-started"),
+                    _event("result-generated", {"usage": {"characters": 2}}),
+                    b"first",
+                ],
+            )
+            self.receiving = threading.Event()
+            self.release_receive = threading.Event()
+
+        def recv(self):
+            if self.inbox:
+                return super().recv()
+            self.receiving.set()
+            if not self.release_receive.wait(timeout=3):
+                raise TimeoutError("blocked receive was not released")
+            return None
+
+        def close(self):
+            super().close()
+            if release_on_close:
+                self.release_receive.set()
+
+    ws = BlockingWebSocket()
+    stream = client.audio.tts.stream(
+        "hello",
+        connector=lambda url, headers: ws,
+        with_response=True,
+    )
+    assert next(stream) == b"first"
+    task_id = stream.task_id
+    delay = stream.first_package_delay
+    response = stream.last_response
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        received = pool.submit(next, stream)
+        try:
+            assert ws.receiving.wait(timeout=3)
+            stream.close()
+            stream.close()
+            assert ws.close_count == 1
+            if not release_on_close:
+                # Keep the reader active to verify close() does not wait.
+                assert not received.done()
+        finally:
+            ws.release_receive.set()
+        with pytest.raises(APIConnectionError, match="before task-finished"):
+            received.result(timeout=3)
+    assert list(stream) == []
+    assert stream.task_id == task_id
+    assert stream.request_id == "r"
+    assert stream.first_package_delay == delay
+    assert stream.usage == {"characters": 2}
+    assert stream.last_response == response
+    assert ws.close_count == 1
+
+
+@pytest.mark.parametrize("fail_cleanup", [False, True])
+def test_response_stream_closes_session_before_iterator_cleanup(
+    client,
+    monkeypatch,
+    fail_cleanup,
+):
+    from dashscope.resources.audio.tts import SynthesisStream
+
+    ws = FakeWebSocket([_event("task-started")])
+    session = _session(client, ws)
+    close_counts = []
+
+    def audio_chunks():
+        try:
+            yield b"first"
+        finally:
+            close_counts.append(ws.close_count)
+            if fail_cleanup:
+                raise ValueError("iterator cleanup failed")
+
+    monkeypatch.setattr(session, "audio_chunks", audio_chunks)
+    stream = SynthesisStream(session, "hello")
+    assert next(stream) == b"first"
+    if fail_cleanup:
+        with pytest.raises(ValueError, match="iterator cleanup failed"):
+            stream.close()
+    else:
+        stream.close()
+    stream.close()
+    assert close_counts == [1]
+    assert ws.close_count == 1
+    assert list(stream) == []
 
 
 def test_response_stream_close_before_iteration_does_not_start_task(client):

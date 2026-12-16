@@ -156,12 +156,12 @@ class SynthesisSession:
 
     @property
     def task_id(self) -> Optional[str]:
-        """当前任务 ID；建连前为 None，关闭后仍可读取。"""
+        """Task ID; None before connecting and still readable after close."""
         return self._session.task_id if self._session is not None else None
 
     @property
     def request_id(self) -> Optional[str]:
-        """最近的请求 ID；服务端未提供时沿用底层任务 ID。"""
+        """Latest request ID, falling back to task ID if the server omits it."""
         return self._session.request_id if self._session is not None else None
 
     def start(self) -> "SynthesisSession":
@@ -302,7 +302,7 @@ class SynthesisSession:
 
 @dataclass(frozen=True)
 class SynthesisResult:
-    """完整音频及本次调用的指标；首包延迟单位为毫秒。"""
+    """Complete audio and per-call metrics; first-package delay is in ms."""
 
     audio: bytes
     task_id: Optional[str] = None
@@ -313,10 +313,12 @@ class SynthesisResult:
 
 
 class SynthesisStream(Iterator[bytes]):
-    """带会话指标的音频迭代器，每次调用独立持有一个合成会话。
+    """Audio iterator with per-call session metrics.
 
-    首次迭代时建连；读完、异常或 close() 时关闭。提前退出迭代时
-    应使用 with 或显式 close()。关闭后仍可读取已收到的指标。
+    Connect on first iteration; close on exhaustion, failure, or close().
+    Use a context manager or call close() when leaving iteration early.
+    Iterate from one thread; another thread may call close() to interrupt
+    a blocked receive. Metrics remain readable after closing.
     """
 
     def __init__(self, session: SynthesisSession, text: str) -> None:
@@ -327,27 +329,27 @@ class SynthesisStream(Iterator[bytes]):
 
     @property
     def task_id(self) -> Optional[str]:
-        """当前任务 ID，首次迭代前为 None。"""
+        """Task ID, or None before the first iteration."""
         return self._session.task_id
 
     @property
     def request_id(self) -> Optional[str]:
-        """最近的请求 ID，首次迭代前为 None。"""
+        """Latest request ID, or None before the first iteration."""
         return self._session.request_id
 
     @property
     def first_package_delay(self) -> Optional[float]:
-        """首次发送文本到首次读取音频的毫秒数，不包含建连耗时。"""
+        """Delay in ms from first text send to first audio, excluding connect."""
         return self._session.first_package_delay
 
     @property
     def usage(self) -> Optional[Dict[str, Any]]:
-        """最近收到的用量；读完整个流后才可取得最终用量。"""
+        """Latest usage; final usage is available only after reading the stream."""
         return self._session.usage
 
     @property
     def last_response(self) -> Optional[Dict[str, Any]]:
-        """最近收到的服务端响应，包含 header 和 payload。"""
+        """Latest server response, including its header and payload."""
         return self._session.last_response
 
     def _iterate(self) -> Generator[bytes, None, None]:
@@ -376,13 +378,21 @@ class SynthesisStream(Iterator[bytes]):
         self.close()
 
     def close(self) -> None:
-        """释放连接，保留指标；可重复调用，未开始的流不会建连。"""
+        """Release the connection once, retaining metrics without reconnecting.
+
+        Another thread may call this while the reader is blocked. The reader
+        still receives any transport error caused by closing the connection.
+        Closing an unstarted stream does not connect.
+        """
         if not self._closed:
             self._closed = True
+            self._session.close()
             try:
                 self._inner.close()
-            finally:
-                self._session.close()
+            except ValueError as error:
+                if str(error) != "generator already executing":
+                    raise
+                # The active reader finishes cleanup after the socket closes.
 
 
 class Tts:
@@ -537,11 +547,12 @@ class Tts:
         workspace: Optional[str] = None,
         with_response: bool = False,
     ) -> Union[bytes, SynthesisResult]:
-        """合成完整音频；with_response=True 时同时返回本次调用的指标。
+        """Synthesize the whole text and return audio bytes by default.
 
-        默认返回 bytes。完整响应包含 audio、task_id、request_id、
-        first_package_delay（毫秒）、usage 和 last_response。
-        无音频时首包延迟为 None；合成失败时仍抛出原有异常。
+        With ``with_response=True``, return a SynthesisResult containing
+        audio, task_id, request_id, first_package_delay (ms), usage, and
+        last_response. The delay is None when no audio is received.
+        Synthesis failures still raise the original exception.
         """
         stream = self.stream(
             text,
@@ -565,7 +576,7 @@ class Tts:
         )
         if not isinstance(stream, SynthesisStream):
             return b"".join(stream)
-        # pylint 将 overload 签名误推断为 None；此处已经验证实际类型。
+        # pylint infers None from overload stubs; the runtime type is checked.
         with stream:  # pylint: disable=not-context-manager
             audio = b"".join(stream)
         return SynthesisResult(
@@ -674,11 +685,12 @@ class Tts:
         workspace: Optional[str] = None,
         with_response: bool = False,
     ) -> Union[Iterator[bytes], SynthesisStream]:
-        """逐块返回音频；with_response=True 时可直接读取流对象的指标。
+        """Yield audio chunks, exposing metrics with ``with_response=True``.
 
-        两种模式均在首次迭代时建连，每块数据仍为 bytes。完整响应
-        模式支持 with 和 close()，关闭后指标仍可读取。提前退出时
-        用量可能不完整；读完全部音频后才能取得最终用量。
+        Both modes connect on first iteration and yield bytes. With response
+        metadata enabled, the stream supports context management and close(),
+        and retains metrics after closing. Early exit may leave usage
+        incomplete; read the entire stream to obtain final usage.
         """
         options: Dict[str, Any] = {
             "model": model,
