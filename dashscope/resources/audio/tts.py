@@ -17,15 +17,18 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import dataclass
 from typing import (
     Any,
     Dict,
     Generator,
     Iterator,
     List,
+    Literal,
     Mapping,
     Optional,
     Union,
+    overload,
 )
 
 from dashscope.resources.audio.http_tts import HttpTts
@@ -37,7 +40,9 @@ from dashscope.transport.ws import (
 from dashscope.transport.ws_connection import WsConnection, WsTask
 
 __all__ = [
+    "SynthesisResult",
     "SynthesisSession",
+    "SynthesisStream",
     "Tts",
 ]
 
@@ -148,6 +153,16 @@ class SynthesisSession:
         if self._closed or self._session is None:
             raise RuntimeError("synthesis session is not open")
         return self._session
+
+    @property
+    def task_id(self) -> Optional[str]:
+        """Task ID; None before connecting and still readable after close."""
+        return self._session.task_id if self._session is not None else None
+
+    @property
+    def request_id(self) -> Optional[str]:
+        """Latest request ID, falling back to task ID if the server omits it."""
+        return self._session.request_id if self._session is not None else None
 
     def start(self) -> "SynthesisSession":
         """Open the connection and wait for the task-started handshake."""
@@ -285,6 +300,101 @@ class SynthesisSession:
                 self._session.close()
 
 
+@dataclass(frozen=True)
+class SynthesisResult:
+    """Complete audio and per-call metrics; first-package delay is in ms."""
+
+    audio: bytes
+    task_id: Optional[str] = None
+    request_id: Optional[str] = None
+    first_package_delay: Optional[float] = None
+    usage: Optional[Dict[str, Any]] = None
+    last_response: Optional[Dict[str, Any]] = None
+
+
+class SynthesisStream(Iterator[bytes]):
+    """Audio iterator with per-call session metrics.
+
+    Connect on first iteration; close on exhaustion, failure, or close().
+    Use a context manager or call close() when leaving iteration early.
+    Iterate from one thread; another thread may call close() to interrupt
+    a blocked receive. Metrics remain readable after closing.
+    """
+
+    def __init__(self, session: SynthesisSession, text: str) -> None:
+        self._session = session
+        self._text = text
+        self._closed = False
+        self._inner = self._iterate()
+
+    @property
+    def task_id(self) -> Optional[str]:
+        """Task ID, or None before the first iteration."""
+        return self._session.task_id
+
+    @property
+    def request_id(self) -> Optional[str]:
+        """Latest request ID, or None before the first iteration."""
+        return self._session.request_id
+
+    @property
+    def first_package_delay(self) -> Optional[float]:
+        """Delay in ms from first text send to first audio, excluding connect."""
+        return self._session.first_package_delay
+
+    @property
+    def usage(self) -> Optional[Dict[str, Any]]:
+        """Latest usage; final usage is available only after reading the stream."""
+        return self._session.usage
+
+    @property
+    def last_response(self) -> Optional[Dict[str, Any]]:
+        """Latest server response, including its header and payload."""
+        return self._session.last_response
+
+    def _iterate(self) -> Generator[bytes, None, None]:
+        try:
+            with self._session:
+                self._session.send_text(self._text)
+                self._session.stop()
+                yield from self._session.audio_chunks()
+        finally:
+            self._closed = True
+
+    def __iter__(self) -> "SynthesisStream":
+        return self
+
+    def __next__(self) -> bytes:
+        if self._closed:
+            raise StopIteration
+        return next(self._inner)
+
+    def __enter__(self) -> "SynthesisStream":
+        if self._closed:
+            raise RuntimeError("synthesis stream is closed")
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Release the connection once, retaining metrics without reconnecting.
+
+        Another thread may call this while the reader is blocked. The reader
+        still receives any transport error caused by closing the connection.
+        Closing an unstarted stream does not connect.
+        """
+        if not self._closed:
+            self._closed = True
+            self._session.close()
+            try:
+                self._inner.close()
+            except ValueError as error:
+                if str(error) != "generator already executing":
+                    raise
+                # The active reader finishes cleanup after the socket closes.
+
+
 class Tts:
     """Speech synthesis (one-shot + streaming) over websocket."""
 
@@ -340,6 +450,7 @@ class Tts:
             workspace=workspace,
         )
 
+    @overload
     def synthesize(
         self,
         text: str,
@@ -360,29 +471,197 @@ class Tts:
         headers: Optional[Mapping[str, str]] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
+        with_response: Literal[False] = False,
     ) -> bytes:
-        """Synthesize the whole text; returns the concatenated audio."""
-        return b"".join(
-            self.stream(
-                text,
-                model=model,
-                voice=voice,
-                format=format,
-                sample_rate=sample_rate,
-                volume=volume,
-                rate=rate,
-                pitch=pitch,
-                language_hints=language_hints,
-                enable_ssml=enable_ssml,
-                parameters=parameters,
-                ws_url=ws_url,
-                connector=connector,
-                timeout=timeout,
-                headers=headers,
-                api_key=api_key,
-                workspace=workspace,
-            ),
+        ...
+
+    @overload
+    def synthesize(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: Literal[True],
+    ) -> SynthesisResult:
+        ...
+
+    @overload
+    def synthesize(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: bool,
+    ) -> Union[bytes, SynthesisResult]:
+        ...
+
+    def synthesize(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: bool = False,
+    ) -> Union[bytes, SynthesisResult]:
+        """Synthesize the whole text and return audio bytes by default.
+
+        With ``with_response=True``, return a SynthesisResult containing
+        audio, task_id, request_id, first_package_delay (ms), usage, and
+        last_response. The delay is None when no audio is received.
+        Synthesis failures still raise the original exception.
+        """
+        stream = self.stream(
+            text,
+            model=model,
+            voice=voice,
+            format=format,
+            sample_rate=sample_rate,
+            volume=volume,
+            rate=rate,
+            pitch=pitch,
+            language_hints=language_hints,
+            enable_ssml=enable_ssml,
+            parameters=parameters,
+            ws_url=ws_url,
+            connector=connector,
+            timeout=timeout,
+            headers=headers,
+            api_key=api_key,
+            workspace=workspace,
+            with_response=with_response,
         )
+        if not isinstance(stream, SynthesisStream):
+            return b"".join(stream)
+        # pylint infers None from overload stubs; the runtime type is checked.
+        with stream:  # pylint: disable=not-context-manager
+            audio = b"".join(stream)
+        return SynthesisResult(
+            audio=audio,
+            task_id=stream.task_id,
+            request_id=stream.request_id,
+            first_package_delay=stream.first_package_delay,
+            usage=stream.usage,
+            last_response=stream.last_response,
+        )
+
+    @overload
+    def stream(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: Literal[False] = False,
+    ) -> Iterator[bytes]:
+        ...
+
+    @overload
+    def stream(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: Literal[True],
+    ) -> SynthesisStream:
+        ...
+
+    @overload
+    def stream(
+        self,
+        text: str,
+        *,
+        model: str = "cosyvoice-v1",
+        voice: str = "longxiaochun",
+        format: str = "mp3",  # pylint: disable=redefined-builtin
+        sample_rate: int = 22050,
+        volume: Optional[int] = None,
+        rate: Optional[float] = None,
+        pitch: Optional[float] = None,
+        language_hints: Optional[List[str]] = None,
+        enable_ssml: Optional[bool] = None,
+        parameters: Optional[Dict[str, Any]] = None,
+        ws_url: Optional[str] = None,
+        connector: Optional[Connector] = None,
+        timeout: Optional[float] = None,
+        headers: Optional[Mapping[str, str]] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        with_response: bool,
+    ) -> Union[Iterator[bytes], SynthesisStream]:
+        ...
 
     def stream(
         self,
@@ -404,26 +683,41 @@ class Tts:
         headers: Optional[Mapping[str, str]] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
-    ) -> Iterator[bytes]:
-        """Yield audio chunks as they arrive."""
-        with self.connect(
-            model=model,
-            voice=voice,
-            format=format,
-            sample_rate=sample_rate,
-            volume=volume,
-            rate=rate,
-            pitch=pitch,
-            language_hints=language_hints,
-            enable_ssml=enable_ssml,
-            parameters=parameters,
-            ws_url=ws_url,
-            connector=connector,
-            timeout=timeout,
-            headers=headers,
-            api_key=api_key,
-            workspace=workspace,
-        ) as session:
-            session.send_text(text)
-            session.stop()
-            yield from session.audio_chunks()
+        with_response: bool = False,
+    ) -> Union[Iterator[bytes], SynthesisStream]:
+        """Yield audio chunks, exposing metrics with ``with_response=True``.
+
+        Both modes connect on first iteration and yield bytes. With response
+        metadata enabled, the stream supports context management and close(),
+        and retains metrics after closing. Early exit may leave usage
+        incomplete; read the entire stream to obtain final usage.
+        """
+        options: Dict[str, Any] = {
+            "model": model,
+            "voice": voice,
+            "format": format,
+            "sample_rate": sample_rate,
+            "volume": volume,
+            "rate": rate,
+            "pitch": pitch,
+            "language_hints": language_hints,
+            "enable_ssml": enable_ssml,
+            "parameters": parameters,
+            "ws_url": ws_url,
+            "connector": connector,
+            "timeout": timeout,
+            "headers": headers,
+            "api_key": api_key,
+            "workspace": workspace,
+        }
+        if with_response:
+            return SynthesisStream(self.connect(**options), text)
+        return self._audio_stream(text, options)
+
+    def _audio_stream(
+        self,
+        text: str,
+        options: Dict[str, Any],
+    ) -> Generator[bytes, None, None]:
+        with SynthesisStream(self.connect(**options), text) as stream:
+            yield from stream

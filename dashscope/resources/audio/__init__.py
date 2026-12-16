@@ -76,7 +76,12 @@ from dashscope.resources.audio.phrases import (
     Phrases,
 )
 from dashscope.resources.audio.realtime import Realtime, RealtimeSession
-from dashscope.resources.audio.tts import SynthesisSession, Tts
+from dashscope.resources.audio.tts import (
+    SynthesisResult,
+    SynthesisSession,
+    SynthesisStream,
+    Tts,
+)
 
 __all__ = [
     "Asr",
@@ -126,7 +131,9 @@ __all__ = [
     "Realtime",
     "RealtimeSession",
     "Recognition",
+    "SynthesisResult",
     "SynthesisSession",
+    "SynthesisStream",
     "Tts",
     "Vocabularies",
     "Vocabulary",
