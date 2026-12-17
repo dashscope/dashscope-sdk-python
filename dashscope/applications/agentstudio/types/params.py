@@ -575,7 +575,9 @@ class SessionEventSendParams(BaseModel):
             raise ValueError("delivery must be 'next_turn' or 'steer'")
         super().__init__(
             input=[dict(e) for e in input],
-            delivery=str(delivery) if delivery is not None else None,
+            delivery=DeliveryMode(delivery).value
+            if delivery is not None
+            else None,
         )
 
 
