@@ -45,6 +45,7 @@ SUBMODULES = [
     "resources.memory_stores",
     "resources.security",
     "resources.session_events",
+    "resources.session_inbox",
     "resources.session_resources",
     "resources.session_threads",
     "resources.sessions",

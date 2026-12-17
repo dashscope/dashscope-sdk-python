@@ -55,6 +55,34 @@ with client.sessions.events.stream(session.id) as stream:
 
 ::: dashscope.applications.agentstudio.resources.session_events.AsyncSessionEvents
 
+## 会话 Inbox（消息引导）
+
+任务运行中提交的消息默认以 `next_turn` 等待。通过
+`client.sessions.inbox.list(session_id)` 获取有序等待项及终态 `steered`
+投影，再把等待消息引导到当前运行中的任务。引导不会创建新 Turn，也不会
+中断正在进行的模型调用或工具执行。
+
+若想在发送时直接引导（而非先排队再引导），给 `client.sessions.events.send(...)`
+传 `delivery=DeliveryMode.STEER`；默认 `next_turn`（或不传 `delivery`）则排队。
+
+```python
+inbox = client.sessions.inbox.list(session_id)
+if inbox.items:
+    result = client.sessions.inbox.steer(
+        session_id,
+        inbox.items[0].event_id,
+    )
+```
+
+编辑使用 `edit(..., expected_version=...)` 做乐观并发控制；撤回等待项使用
+`cancel(...)`。异步客户端通过 `client.sessions.inbox` 提供同名方法。
+
+::: dashscope.applications.agentstudio.resources.session_inbox.SessionInbox
+::: dashscope.applications.agentstudio.resources.session_inbox.AsyncSessionInbox
+::: dashscope.applications.agentstudio.InboxList
+::: dashscope.applications.agentstudio.InboxItem
+::: dashscope.applications.agentstudio.InboxPatchResult
+
 ::: dashscope.applications.agentstudio.resources.session_threads.SessionThreads
 
 ::: dashscope.applications.agentstudio.resources.session_threads.AsyncSessionThreads

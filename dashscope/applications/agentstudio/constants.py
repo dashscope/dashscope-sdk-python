@@ -203,6 +203,15 @@ class WebhookDeliveryStatus(StrEnum):
     CANCELED = "CANCELED"
 
 
+class DeliveryMode(StrEnum):
+    """How a message sent while a turn is running is delivered."""
+
+    # Default: queue the message and dispatch it once the current turn closes.
+    NEXT_TURN = "next_turn"
+    # Inject the message into the current logical turn at a safe point.
+    STEER = "steer"
+
+
 class WebhookEventType(StrEnum):
     """Event types accepted by webhook endpoint subscriptions."""
 

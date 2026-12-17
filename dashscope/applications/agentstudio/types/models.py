@@ -869,6 +869,50 @@ class SessionThread(BaseModel):
 
 
 # ===========================================================================
+# Steering inbox
+# ===========================================================================
+
+
+class InboxItem(BaseModel):
+    """A mutable pending next_turn message."""
+
+    _fields = (
+        "event_id",
+        "type",
+        "content",
+        "status",
+        "delivery",
+        "version",
+        "thread_id",
+        "seq",
+        "created_at",
+        "received_at",
+    )
+
+
+class InboxList(BaseModel):
+    """Public inbox projection: ordered pending items plus terminal steered
+    items."""
+
+    _fields = ("items", "steered", "request_id")
+
+    def __init__(self, **kwargs: Any) -> None:
+        items = kwargs.get("items")
+        if isinstance(items, list):
+            kwargs["items"] = [
+                InboxItem(**dict(item)) if isinstance(item, Mapping) else item
+                for item in items
+            ]
+        super().__init__(**kwargs)
+
+
+class InboxPatchResult(BaseModel):
+    """Result returned by edit or steer."""
+
+    _fields = ("event_id", "version", "request_id")
+
+
+# ===========================================================================
 # Security (overview + agent logs)
 # ===========================================================================
 
