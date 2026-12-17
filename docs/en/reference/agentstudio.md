@@ -66,6 +66,10 @@ terminal `steered` projection. Steering a waiting message guides it into the
 currently running turn — it does not introduce a new turn or interrupt
 model/tool execution.
 
+To steer at send time instead of queue-then-steer, pass
+`delivery=DeliveryMode.STEER` to `client.sessions.events.send(...)`; the
+default `next_turn` (or simply omitting `delivery`) queues the message.
+
 ```python
 inbox = client.sessions.inbox.list(session_id)
 if inbox.items:
