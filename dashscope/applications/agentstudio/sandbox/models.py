@@ -134,6 +134,7 @@ class LaunchRequest(Input):
     compute: Optional[Compute] = None
     model: Optional[ModelConfig] = Field(default=None, alias="model_config")
     runtime_budget_seconds: Optional[int] = None
+    sandbox_id: Optional[str] = None
 
     @field_validator("runtime_budget_seconds", mode="before")
     @classmethod
@@ -144,11 +145,33 @@ class LaunchRequest(Input):
             else seconds(value, "runtime_budget_seconds", 300, 604800)
         )
 
+    @field_validator("sandbox_id", mode="before")
+    @classmethod
+    def validate_sandbox(cls, value):
+        return None if value is None else required(value, "sandbox_id")
+
     @model_validator(mode="after")
     def validate_selection(self):
         image = self.image
         if image is not None and not image.supports_agent:
             raise ValueError("This official image has no Harness Agent")
+        if self.sandbox_id:
+            # The platform derives the Harness type from the sandbox's template.
+            if any(
+                value is not None
+                for value in (
+                    self.template_id,
+                    self.image_name,
+                    self.image_url,
+                    self.template_name,
+                    self.compute,
+                )
+            ):
+                raise ValueError(
+                    "sandbox_id conflicts with template or image settings",
+                )
+            object.__setattr__(self, "harness_type", None)
+            return self
         harness = self.harness_type or (image.value if image else None)
         if harness not in ("deepseek-harness", "openclaw"):
             raise ValueError("Select DeepSeek Harness or OpenClaw")
