@@ -2052,6 +2052,20 @@ def test_launch_request_selection_rules():
     )
 
 
+def test_launch_request_with_only_sandbox_id():
+    request = LaunchRequest(sandbox_id="sbx-unit")
+    assert request.to_dict() == {"sandbox_id": "sbx-unit"}
+
+
+def test_launch_request_preserves_sandbox_id_and_model_config():
+    model = ModelConfig(base_url="https://m.test", model_id="qwen")
+    request = LaunchRequest(sandbox_id="sbx:unit", model_config=model)
+    assert request.to_dict() == {
+        "sandbox_id": "sbx:unit",
+        "model_config": model.to_dict(),
+    }
+
+
 def test_launch_request_attaches_existing_sandbox():
     request = LaunchRequest(
         image=OfficialImage.DEEPSEEK_HARNESS,
@@ -2076,8 +2090,15 @@ def test_launch_request_attaches_existing_sandbox():
                 sandbox_id="sbx-unit",
                 **setting,
             )
+
+
+@pytest.mark.parametrize(
+    "sandbox_id",
+    [" ", " sbx", "sbx ", "../other", "..", "sbx/id", "sbx\nunit", "x" * 257],
+)
+def test_launch_request_rejects_invalid_sandbox_id(sandbox_id):
     with pytest.raises(ValueError):
-        LaunchRequest(harness_type="openclaw", sandbox_id=" ")
+        LaunchRequest(harness_type="openclaw", sandbox_id=sandbox_id)
 
 
 def test_file_mount_requires_workspace_upload_path():

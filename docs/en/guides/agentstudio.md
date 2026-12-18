@@ -21,6 +21,9 @@ The mounted client borrows the parent’s HTTP pool. The dedicated AgentStudio e
 - Sandbox lifecycle: `templates.create(TemplateCreateRequest(...))` → `templates.wait_ready(...)` → `sandboxes.create(SandboxCreateRequest(template_id=...))` → `instance.connect(...)`. Release the instance and delete the template when done.
 - Harness Agents: `accepted = agents.launch_async(LaunchRequest(image=..., model_config=ModelConfig(...)))` takes separate model credentials (`base_url`, `api_key`); the platform key is not reused.
   In `try`, wait for `agent = accepted.wait()` before running `agent.default_session.submit(...).wait()`. In `finally`, call `agents.release(accepted.instance_id).wait()` to confirm release.
+- To attach to a running DeepSeek Harness or OpenClaw sandbox, replace `sbx-...` with its ID from the console.
+  Call `agent = agents.launch(LaunchRequest(sandbox_id="sbx-..."))` and chat through `agent.default_session`. The platform infers the Harness from the sandbox template.
+  **Releasing the Agent also releases the original sandbox.** To keep the sandbox running, avoid calling `agent.release()` or `agents.release(agent.id)`.
 - Native Web UI: `sandboxes.open_web_ui(image, WebUiOptions(...))` returns a `preview_url`. `preview.close()` releases only the resources it created; reused instances and templates are preserved.
 
 | Next step | Example |

@@ -148,7 +148,9 @@ class LaunchRequest(Input):
     @field_validator("sandbox_id", mode="before")
     @classmethod
     def validate_sandbox(cls, value):
-        return None if value is None else required(value, "sandbox_id")
+        if value is not None:
+            resource_id(value)
+        return value
 
     @model_validator(mode="after")
     def validate_selection(self):
