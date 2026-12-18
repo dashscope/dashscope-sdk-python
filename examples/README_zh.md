@@ -579,7 +579,7 @@ dashscope agentstudio sessions events stream "$sid" --deltas message
 dashscope decision create --state @ticket.txt --questions @questions.json
 ```
 
-`--questions` 为每个 id 声明一个 `type`——`choice` 选出一个选项，`noul` 是「是」的概率，`score` 是加权后的档位下标。每个答案回一行并带上置信度，`-o json` 给你 `.answers.<id>.choice` 用来分支。模型不生成散文，所以没有需要从句子里抠出来的东西。`-m` 默认是 `decision-model-preview`，并且**不**读 `default_model`：这是一个决策模型，不是 chat 模型。
+`--questions` 为每个 id 声明一个 `type`——`choice` 选出一个选项，`noul` 是「是」的概率，`score` 是加权后的档位下标。每个答案回一行并带上置信度，`-o json` 给你 `.answers.<id>.choice` 用来分支。模型不生成散文，所以没有需要从句子里抠出来的东西。`-m` 默认是 `decision-model`，并且**不**读 `default_model`：这是一个决策模型，不是 chat 模型。
 
 **CI：破坏性命令需要 `--yes`** 🔑
 

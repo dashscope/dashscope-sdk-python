@@ -6,7 +6,7 @@ This is not "how to call ``client.decision.create``". It is the
 production harness a ticket system needs *around* that call:
 
 1. **One decision round per ticket** -- the decision model
-   (``decision-model-preview``) answers a batch of typed questions
+   (``decision-model``) answers a batch of typed questions
    about the ticket in a single forward pass: which team owns it
    (``choice``), whether to page the on-call engineer (``noul``) and
    how severe it is (``score``). No text is generated, so latency and
@@ -39,7 +39,7 @@ import dashscope
 from dashscope import errors
 
 # ---- configuration (override via env) ---- #
-DECISION_MODEL = os.environ.get("DASHSCOPE_MODEL", "decision-model-preview")
+DECISION_MODEL = os.environ.get("DASHSCOPE_MODEL", "decision-model")
 LIVE = os.environ.get("TRIAGE_HARNESS_LIVE") == "1"
 
 # Policy thresholds: business decisions owned by the harness, not by

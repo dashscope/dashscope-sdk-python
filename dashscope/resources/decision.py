@@ -2,7 +2,7 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
 """client.decision resource (TypeSafe System One decision model).
 
-The decision model (``decision-model-preview``) answers typed questions
+The decision model (``decision-model``) answers typed questions
 about a business ``state`` in one forward pass -- multi-choice
 (``choice``), yes/no (``noul``) and ordinal scale (``score``) -- and
 returns each answer with its probability distribution, plus a confidence
@@ -50,10 +50,13 @@ _PATH = "/systemone"
 # new in v2 (no 1.x API), so "decision" extends the 1.x vocabulary and
 # rides the same V2_MODULE_MARKER mechanism (emitted as "decision2").
 MODULE = "decision"
+# Canonical model ID for the System One decision endpoint.
+DECISION_MODEL = "decision-model"
 
 __all__ = [
     "AsyncDecision",
     "ChoiceQuestion",
+    "DECISION_MODEL",
     "Decision",
     "DecisionAnswer",
     "DecisionResponse",
@@ -306,7 +309,7 @@ class Decision:
         Usage::
 
             resp = client.decision.create(
-                model="decision-model-preview",
+                model="decision-model",
                 state={"ticket_id": "T-1001", "content": "..."},
                 questions={
                     "department": ChoiceQuestion(

@@ -92,11 +92,11 @@ def build_app() -> typer.Typer:
     @app.command("create")
     def create(
         ctx: typer.Context,
-        model: str = typer.Option(
-            "decision-model-preview",
+        model: Optional[str] = typer.Option(
+            None,
             "-m",
             "--model",
-            help="Decision model name.",
+            help="Decision model name. Defaults to the SDK decision model.",
         ),
         state: Optional[str] = typer.Option(
             None,
@@ -123,6 +123,11 @@ def build_app() -> typer.Typer:
         )
         if not parsed_questions:
             raise usage_error("--questions must not be empty")
+        if model is None:
+            # Resolve the shared default only when executing, not for --help.
+            from dashscope.resources.decision import DECISION_MODEL
+
+            model = DECISION_MODEL
         result = obj.client.decision.create(
             model=model,
             state=parsed_state,
