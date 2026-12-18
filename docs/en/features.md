@@ -18,6 +18,7 @@ The DashScope Python SDK is a typed, resource-style client for Alibaba Cloud Mod
 | Managed agents and Workflows | `client.agentstudio` | [AgentStudio](guides/agentstudio.md) |
 | Token counting | `client.tokenization` | [Tokenization](guides/tokenization.md) |
 | Applications and decisions | `client.apps`, `client.decision` | [Client resources](reference/resources.md) |
+| Batch and stateful APIs | `client.batches`, `client.batch_chat`, `client.responses`, `client.conversations`, `client.messages` | [Client resources](reference/resources.md) |
 
 Find short calls in [capability recipes](guides/recipes.md), and source code and run commands in the [examples hub](examples.md).
 
@@ -38,6 +39,20 @@ See [chat and streaming](guides/chat.md).
 
 - **Chat:** regular requests use HTTP/JSON and streamed responses use SSE. Choose the `native`, `openai`, or `anthropic` chat protocol with `Client(protocol=...)` or `DASHSCOPE_PROTOCOL`. See [protocol adapters](reference/protocols.md).
 - **Duplex audio:** speech and realtime APIs that need bidirectional transport use WebSocket. Choose an [HTTP or WebSocket audio API](guides/audio.md), or follow the separate [Qwen Live guide](guides/qwen-live-python-sdk.md).
+
+## Batch jobs and stateful APIs { #batch }
+
+- `client.batches` is the OpenAI-compatible batch workflow: upload a
+  JSONL file, create a discounted bulk job, then poll or `wait` for results.
+- `client.batch_chat` keeps the synchronous chat call shape but queues on
+  a discounted batch gateway and returns the complete result at once.
+- `client.responses` is the stored-response Responses API with SSE
+  streaming; `client.conversations` / `client.messages` keep server-side
+  conversation history for it.
+- `client.fine_tunes.compress` submits model compression (quantization)
+  jobs.
+
+See [Client Resources](reference/resources.md).
 
 ## Configuration and request options { #configuration }
 
@@ -60,6 +75,8 @@ See [errors and diagnosis](guides/errors.md).
 
 - **CLI and SDK Expert:** use the [`dashscope` CLI](cli.md) for scripts and machine-readable output. Install `dashscope[expert]` for the optional [SDK Expert](guides/expert.md).
 - **Agentic RL:** `client.rl` manages datasets, functions, and jobs. Use `dashscope.applications.finetune.AgenticRL` to submit training jobs and work with custom reward and rollout code. See the [Agentic RL reference](reference/agentic-rl.md).
+- **Management plane:** optional `dashscope.management.ManagementClient` (`pip install 'dashscope[management]'`) reads workspaces, API keys, billing and TokenPlan over the RAM OpenAPI, signed with Alibaba Cloud AK/STS credentials instead of the DashScope API key. Read-only for now. See [Management](reference/management.md).
+- **Cross-region discovery:** `RegionRouter` answers "which regions serve this model" by probing per-region clients you supply explicitly — discovery only, opt-in via `allow_cross_region=True`, no automatic cross-region fallback. See [Cross-Region Discovery](reference/region-router.md).
 
 ## Legacy compatibility { #legacy }
 

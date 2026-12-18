@@ -26,6 +26,8 @@ from typing import (
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
+from dashscope._config import compatible_mode_base_url
+from dashscope.resources._compatible import parse_compatible
 from dashscope.resources._jobs import (
     DEFAULT_MAX_INTERVAL,
     DEFAULT_POLL_INTERVAL,
@@ -36,6 +38,7 @@ from dashscope.resources._jobs import (
     Jobs,
 )
 from dashscope.transport._options import request_options
+from dashscope.transport._response import APIResponse
 from dashscope.types._parse import parse_model
 from dashscope.types.common import (
     ResponseBase,
@@ -47,7 +50,6 @@ from dashscope.types.common import (
 if TYPE_CHECKING:
     import httpx
 
-    from dashscope.transport._response import APIResponse
 
 _PATH = "/services/embeddings/text-embedding/text-embedding"
 _BATCH_SERVICE = "embeddings/text-embedding/text-embedding"
@@ -59,6 +61,8 @@ __all__ = [
     "Embedding",
     "EmbeddingResponse",
     "Embeddings",
+    "OpenAIEmbedding",
+    "OpenAIEmbeddingResponse",
 ]
 
 
@@ -77,6 +81,46 @@ class Embedding(BaseModel):
 class EmbeddingResponse(ResponseBase):
     embeddings: List[Embedding] = []
     usage: Optional[Usage] = None
+
+
+class OpenAIEmbedding(BaseModel):
+    """One compatible-mode vector, preserving the gateway's encoding."""
+
+    model_config = ConfigDict(extra="allow")
+
+    index: int
+    embedding: Union[List[float], str]
+    object: str = "embedding"
+
+
+class OpenAIEmbeddingResponse(ResponseBase):
+    """OpenAI-compatible embedding result (`data`, not native `embeddings`)."""
+
+    data: List[OpenAIEmbedding] = []
+    model: Optional[str] = None
+    object: Optional[str] = None
+    usage: Optional[Usage] = None
+
+
+def _openai_embedding_body(model, texts, dimensions, encoding_format):
+    if not isinstance(texts, (str, list)) or not texts:
+        raise ValueError("input must be a non-empty string or list of strings")
+    if isinstance(texts, list) and any(
+        not isinstance(text, str) or not text for text in texts
+    ):
+        raise ValueError("input items must be non-empty strings")
+    if dimensions is not None and (
+        type(dimensions) is not int or dimensions <= 0
+    ):
+        raise ValueError("dimensions must be a positive integer")
+    if encoding_format not in (None, "float", "base64"):
+        raise ValueError("encoding_format must be float or base64")
+    body = {"model": model, "input": texts}
+    if dimensions is not None:
+        body["dimensions"] = dimensions
+    if encoding_format is not None:
+        body["encoding_format"] = encoding_format
+    return body
 
 
 def parse_embedding_response(
@@ -815,6 +859,51 @@ class Embeddings:
         self._client = client
         self.jobs = EmbeddingJobs(client)
 
+    def create_openai(
+        self,
+        *,
+        model: str,
+        input: Union[str, List[str]],
+        dimensions: Optional[int] = None,
+        encoding_format: Optional[Literal["float", "base64"]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[OpenAIEmbeddingResponse, APIResponse]:
+        """Embed text via compatible mode without changing native create."""
+        config = self._client.config
+        response = self._client.transport.request(
+            "POST",
+            "/embeddings",
+            json=_openai_embedding_body(
+                model,
+                input,
+                dimensions,
+                encoding_format,
+            ),
+            base_url=compatible_mode_base_url(
+                config.workspace,
+                config.region,
+                config.configured_base_url,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(extra_headers, max_retries=max_retries),
+            follow_redirects=False,
+        )
+        if raw:
+            return APIResponse(response, client=self._client)
+        return parse_compatible(
+            self._client,
+            response,
+            OpenAIEmbeddingResponse,
+        )
+
     @overload
     def create(
         self,
@@ -920,6 +1009,51 @@ class AsyncEmbeddings:
     def __init__(self, client) -> None:
         self._client = client
         self.jobs = AsyncEmbeddingJobs(client)
+
+    async def create_openai(
+        self,
+        *,
+        model: str,
+        input: Union[str, List[str]],
+        dimensions: Optional[int] = None,
+        encoding_format: Optional[Literal["float", "base64"]] = None,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[OpenAIEmbeddingResponse, APIResponse]:
+        """Embed text via compatible mode without changing native create."""
+        config = self._client.config
+        response = await self._client.transport.request(
+            "POST",
+            "/embeddings",
+            json=_openai_embedding_body(
+                model,
+                input,
+                dimensions,
+                encoding_format,
+            ),
+            base_url=compatible_mode_base_url(
+                config.workspace,
+                config.region,
+                config.configured_base_url,
+            ),
+            timeout=timeout,
+            api_key=api_key,
+            workspace=workspace,
+            sdk_module=MODULE,
+            options=request_options(extra_headers, max_retries=max_retries),
+            follow_redirects=False,
+        )
+        if raw:
+            return APIResponse(response, client=self._client)
+        return parse_compatible(
+            self._client,
+            response,
+            OpenAIEmbeddingResponse,
+        )
 
     @overload
     async def create(

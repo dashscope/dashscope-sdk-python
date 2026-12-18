@@ -88,7 +88,8 @@ def _sent_frames(ws):
     return [json.loads(item) for item in ws.sent if isinstance(item, str)]
 
 
-def test_call_posts_and_parses():
+@pytest.mark.parametrize("method", ["call", "create"])
+def test_call_posts_and_parses(method):
     captured = {}
 
     def handler(request):
@@ -104,7 +105,7 @@ def test_call_posts_and_parses():
         )
 
     client = _make_client(handler)
-    result = client.tingwu.call(
+    result = getattr(client.tingwu, method)(
         model="tingwu-turbo",
         input={"source_language": "cn", "task": "summarization"},
         parameters={"maxEndSilence": 800},
@@ -151,7 +152,8 @@ def test_call_raises_by_default():
 
 
 @pytest.mark.asyncio
-async def test_async_call():
+@pytest.mark.parametrize("method", ["call", "create"])
+async def test_async_call(method):
     def handler(request):
         return httpx.Response(
             200,
@@ -159,7 +161,10 @@ async def test_async_call():
         )
 
     client = _make_async_client(handler)
-    result = await client.tingwu.call(model="tingwu-turbo", input={})
+    result = await getattr(client.tingwu, method)(
+        model="tingwu-turbo",
+        input={},
+    )
     assert result.output["TaskId"] == "t-1"
 
 

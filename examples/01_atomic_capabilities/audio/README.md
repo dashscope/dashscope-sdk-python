@@ -49,6 +49,18 @@ python -m examples.01_atomic_capabilities.audio.asr_file \
   --task-id "$TASK_ID" --output-dir "$OUT/batch-resumed"
 ```
 
+## asr_tasks.py — 转写任务列表与取消
+
+接口：`client.audio.asr.jobs.list()` / `jobs.cancel()`。只读查询与取消，不提交新任务；地域和工作空间需与提交时一致。
+
+```bash
+# 按模型分页列出转写任务（不指定 --model 时可能包含其他任务类型）
+python -m examples.01_atomic_capabilities.audio.asr_tasks --list --model paraformer-v2
+
+# 取消仍在排队且支持取消的任务；能否取消以服务端为准
+python -m examples.01_atomic_capabilities.audio.asr_tasks --cancel "$TASK_ID"
+```
+
 ## asr_http_stream.py — RESTful 流式返回识别
 
 接口：`client.transport.open_stream()`，POST `/services/aigc/multimodal-generation/generation`，通过 SSE 接收文本。默认模型：`qwen-audio-3.1-asr-flash`。
@@ -106,6 +118,17 @@ python -m examples.01_atomic_capabilities.audio.tts_http_stream \
 ```
 
 两个 HTTP TTS 示例均支持用 `--text-file article.txt` 替换 `--text`。
+
+## tts_generate.py — tts-next 提示词音频生成
+
+接口：`client.audio.tts.http.generate()`。默认模型：`qwen-audio-3.1-tts-next`。非流式：提交 `text_prompt` 与可选参考音色（最多 3 个，提示词中用 `@voice1`…`@voice3` 引用），返回音频 URL 与时长，不下载不播放。
+
+```bash
+python -m examples.01_atomic_capabilities.audio.tts_generate \
+  --text-prompt "@voice1 你好，这是提示词音频生成。" \
+  --reference-url "https://example.com/voice.wav" \
+  --channels 2 --sample-rate 48000
+```
 
 ## tts_websocket.py — WebSocket 双工流式合成
 
@@ -209,7 +232,7 @@ python -m examples.01_atomic_capabilities.audio.connection_reuse tts \
 
 ## tingwu.py — 听悟任务
 
-接口：`client.tingwu`。听悟离线任务与实时会话示例。
+接口：`client.tingwu`。听悟离线任务与实时会话示例。离线提交用 `client.tingwu.create(...)`（`call` 的别名，与其他资源的 `jobs.create` 命名一致）。
 
 ## _common.py — 本地音频工具
 
