@@ -37,15 +37,15 @@ Third-party notices (e.g. the bundled certifi CA bundle) are listed in
   dedicated `AgenticRLError` subclasses within that same hierarchy.
 - Python 3.9+ is required; the optional interactive assistant
   (`dashscope[expert]`) requires Python 3.10+.
-- Current SDK version: **{{ sdk_version }}** — see
-  [Release Notes](release-notes.md).
+- Documentation source version: **{{ sdk_version }}**. See
+  [Release Notes](release-notes.md) for published versions.
 
 ## Getting help
 
 - Report bugs and request features in
   [GitHub Issues](https://github.com/dashscope/dashscope-sdk-python/issues).
-- Browse the [API Reference](reference/client.md) or the
+- Browse the [API overview](reference.md) or the
   [Quickstart](quickstart.md).
-- Failed calls can explain themselves: enable the devkit diagnosis to get
-  structured fix guidance on `DashScopeError.diagnosis`
-  (see [Devkit](reference/devkit.md)).
+- Find runnable code in [Examples](examples.md), or contribute using the [developer guide](develop.md).
+- For failing requests, read `DashScopeError.diagnosis` for local suggestions
+  when a rule matches; see [errors and diagnosis](guides/errors.md).

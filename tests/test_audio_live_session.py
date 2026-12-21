@@ -10,6 +10,7 @@ import json
 import re
 import runpy
 import socket
+import sys
 import threading
 import time
 import wave
@@ -1751,8 +1752,11 @@ def test_minimal_live_example_streams_audio_only_after_configuration(
         received[: len(pcm)] == pcm
     )  # No WAV container bytes reach the wire.
     assert received[len(pcm) :] == bytes(41600 - len(pcm))
+    # Windows timer ticks (~15.6 ms) can end Event.wait(0.1) a few ms
+    # early; keep enough margin there while still catching bursts.
+    min_gap = 0.08 if sys.platform == "win32" else 0.095
     assert all(
-        later - earlier >= 0.095
+        later - earlier >= min_gap
         for earlier, later in zip(timestamps, timestamps[1:])
     )  # Slow scheduling must not trigger catch-up bursts.
     assert all(
@@ -1923,6 +1927,28 @@ def test_close_interrupts_native_websocket_receive_without_a_network_error(
         receiver.join(3)
 
 
+def _fill_until_send_blocks(sock):
+    # socketpair() on Windows is emulated over TCP loopback, whose receive
+    # window autotunes upward even when the peer never reads; a tiny
+    # SO_SNDBUF/SO_RCVBUF set after connect cannot reliably create
+    # backpressure there. Empirically fill the pipe until a send times out
+    # so the next send is guaranteed to block on every platform.
+    sock.settimeout(0.25)
+    chunk = b"x" * 65536
+    blocked = False
+    try:
+        for _ in range(1024):
+            sock.send(chunk)
+    except socket.timeout:
+        blocked = True
+    finally:
+        sock.settimeout(None)
+    if not blocked:
+        raise AssertionError(
+            "socket pair never filled; backpressure not formed",
+        )
+
+
 def test_close_interrupts_native_websocket_send_under_backpressure(client):
     from websocket import WebSocket
 
@@ -1937,6 +1963,7 @@ def test_close_interrupts_native_websocket_send_under_backpressure(client):
 
     local, peer = socket.socketpair()
     local.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1024)
+    _fill_until_send_blocks(local)
     ws = ObservedWebSocket()
     ws.sock = local
     ws.connected = True
@@ -1964,7 +1991,12 @@ def test_close_interrupts_native_websocket_send_under_backpressure(client):
         assert closed.wait(2), "close blocked behind the pending send"
         sender.join(2)
         assert not sender.is_alive()
-        assert failures
+        # Winsock closesocket() may wake a blocked send with either an
+        # error or a normal completion, so on Windows the send may finish
+        # instead of raising; close must still not hang and must release
+        # the socket either way.
+        if sys.platform != "win32":
+            assert failures
         assert local.fileno() == -1
     finally:
         peer.close()

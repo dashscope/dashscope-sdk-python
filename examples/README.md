@@ -126,6 +126,10 @@ Uniform style: `client = dashscope.Client()` (reads the key from the `DASHSCOPE_
 | `mcp_server_demo/` | Dependency-free MCP (Model Context Protocol) stdio server + client demo: `server.py` speaks JSON-RPC 2.0; `client_demo.py` spawns the subprocess and runs initialize -> tools/list -> tools/call. See its `README.md` | No |
 | `agentstudio.py` | AgentStudio end-to-end quickstart via `client.agentstudio`: environment -> agent -> session -> streamed reply (plus an opt-in memory-store demo); AgentStudio is shared by the 1.x/2.0 generations and mounts on the 2.0 client | Yes |
 | `agentstudio_deployments.py` | Managed Agent deployments: create a cron-scheduled deployment, trigger a run, list runs | Yes |
+| `agentstudio_dynamic_workflows.py` | Published Workflow definitions and versions, explicit nulls, Agent bindings and archive cleanup | Yes |
+| `agentstudio_sandbox.py` | Sandbox template/build/instance lifecycle with explicit cleanup | Yes |
+| `agentstudio_sandbox_agent.py` | Harness Agent conversation with separate model credentials and instance release | Yes |
+| `agentstudio_sandbox_web_ui.py` | Native Web UI, instance/template reuse and preview cleanup | Yes |
 
 ## 04_real_world_scenarios — Real-world scenarios
 
@@ -575,7 +579,7 @@ dashscope agentstudio sessions events stream "$sid" --deltas message
 dashscope decision create --state @ticket.txt --questions @questions.json
 ```
 
-`--questions` declares a `type` per id — `choice` names an option, `noul` is a yes/no probability, `score` is a weighted level index. One row comes back per answer with its confidence, and `-o json` gives you `.answers.<id>.choice` to branch on. The model generates no prose, so there is nothing to parse out of a sentence. `-m` defaults to `decision-model-preview` and does **not** read `default_model`: this is a decision model, not a chat model.
+`--questions` declares a `type` per id — `choice` names an option, `noul` is a yes/no probability, `score` is a weighted level index. One row comes back per answer with its confidence, and `-o json` gives you `.answers.<id>.choice` to branch on. The model generates no prose, so there is nothing to parse out of a sentence. `-m` defaults to `decision-model` and does **not** read `default_model`: this is a decision model, not a chat model.
 
 **CI: destructive commands need `--yes`** 🔑
 

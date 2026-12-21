@@ -1,51 +1,41 @@
 ---
-description: "Developer guide: repository layout, tests, docstring conventions and release process."
+description: "Set up a Python SDK checkout, run formatting and tests, and preview both documentation languages."
 ---
-# Develop
+# Developer guide
 
-## 1. Code Style
-We adopt [PEP8](https://www.python.org/dev/peps/pep-0008/) as the preferred code style.
+## Set up a checkout
 
-We use the following tools for linting and formatting:
-- [flake8](http://flake8.pycqa.org/en/latest/): linter
-- [yapf](https://github.com/google/yapf): formatter
-- [isort](https://github.com/timothycrosley/isort): sort imports
+From the repository root, use a virtual environment and install the project and test dependencies:
 
-Style configurations of yapf and isort can be found in [setup.cfg](https://github.com/dashscope/dashscope-sdk-python/blob/main/setup.cfg).
-We use a [pre-commit hook](https://pre-commit.com/) that checks and formats for `flake8`, `yapf`, `seed-isort-config`, `isort`, `trailing whitespaces`,
-fixes `end-of-files`, and sorts `requirements.txt` automatically on every commit.
-The config for the pre-commit hook is stored in [.pre-commit-config](https://github.com/dashscope/dashscope-sdk-python/blob/main/.pre-commit-config.yaml).
-After you clone the repository, you will need to install and initialize the pre-commit hook:
 ```bash
-pip install -r requirements-test.txt
-```
-From the repository folder:
-```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e . -r requirements-test.txt
 pre-commit install
 ```
 
-After this, code linters and formatters will be enforced on every commit.
+## Format and test
 
-If you want to use pre-commit to check all the files, you can run:
+The [pre-commit configuration](https://github.com/dashscope/dashscope-sdk-python/blob/main/.pre-commit-config.yaml) is the source of truth for formatting and linting (including Black, flake8, and pylint). Run the current suite, legacy suite, or both:
+
 ```bash
 pre-commit run --all-files
-```
-
-If you only want to format and lint your code, you can run:
-```bash
-make linter
-```
-
-## 2. Tests
-
-Run the current root implementation, archived compatibility suites, or the
-complete suite with:
-
-```bash
 python -m pytest tests --ignore=tests/legacy_1x -q
 python -m pytest tests/legacy_1x -q
 python -m pytest tests -q
 ```
 
-Current coverage uses `coverage run -m pytest tests
---ignore=tests/legacy_1x`, followed by `coverage report -m`.
+The full SDK suite includes Qwen tokenizer tests. To run them offline, provision the vocabulary before running pytest and point `DASHSCOPE_QWEN_VOCAB` at it. See the [tokenization guide](guides/tokenization.md).
+
+For quick, repeatable SDK exercises, see the [examples hub](examples.md), starting with an offline mock.
+
+## Preview the docs
+
+```bash
+python -m pip install -r requirements-doc.txt
+python tools/gen_reference.py --check
+python -m mkdocs build --strict
+python -m mkdocs serve
+```
+
+Update both locales. If public symbols changed, regenerate reference lists with `python tools/gen_reference.py` and review the diff. See the [maintenance guide](https://github.com/dashscope/dashscope-sdk-python/blob/main/docs/README.md) and [shared site template](https://github.com/dashscope/dashscope-sdk-python/blob/main/DOCS_TEMPLATE.md).

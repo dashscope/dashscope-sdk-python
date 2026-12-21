@@ -56,6 +56,8 @@ langchain-openai==1.2.0
 
 > 注：functions/目录下需要包含__init__.py文件
 
+`classpath` 可写为 `functions.reward.reward.DemoRewardProcessor`，也可写为相对打包目录的 `functions/reward/reward.py:DemoRewardProcessor`。Windows 反斜杠路径也支持；写在 YAML 中时请用单引号。使用 Windows Python（包括从 Git Bash 启动）提交时，SDK 会生成供 Linux 沙盒运行的 `start.sh`，不需要手工编辑或执行它。
+
 函数组件是否必需取决于训练配置：
 
 | 配置 | 场景 | 自定义 Rollout | 自定义 Reward |

@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import httpx
 import pytest
 
@@ -231,6 +233,34 @@ def test_jobs_create_uses_v2_api_key_and_init(fake_agentic_rl):
     assert job.request_id == "req-run"
     assert job.status_code == 200
     assert job.finished is False
+
+
+def test_jobs_create_keeps_lora_with_teacher_in_yaml(tmp_path, monkeypatch):
+    config = tmp_path / "opd.yaml"
+    config.write_text(
+        "model: {name: student}\n"
+        "teacher_model: teacher\n"
+        "datasets: [{type: training, file_id: file-train}]\n"
+        "training:\n"
+        "  type: pg_opd_lora\n"
+        "  hyper_parameters: {lora_rank: 64, rollout_is: token}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "test-key")
+    with patch.object(agentic_rl_module._submit, "post_submit") as submit:
+        submit.return_value = {
+            "status_code": 200,
+            "output": {"job_id": "ft-lora", "status": "PENDING"},
+        }
+        with Client(api_key="test-key", base_url=BASE_URL) as client:
+            job = client.rl.jobs.create(config_path=str(config))
+
+    assert job.job_id == "ft-lora"
+    submit.assert_called_once()
+    body = submit.call_args.args[0]
+    assert body["training_type"] == "pg_opd_lora"
+    assert body["teacher_model"] == "teacher"
+    assert body["hyper_parameters"] == {"lora_rank": 64, "rollout_is": "token"}
 
 
 def test_jobs_wait_polls_until_terminal():

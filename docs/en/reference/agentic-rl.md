@@ -10,6 +10,10 @@ dataset and function management on the service side lives under `client.rl`
 local submission entry point and the authoring API for reward / rollout
 components.
 
+The authoring API works with the base install. Running the reward/rollout
+function server or exporting OpenTelemetry traces additionally requires the
+RL extra: `pip install "dashscope[agentic-rl]"`.
+
 ## Submission entry point
 
 ::: dashscope.applications.finetune.agentic_rl.AgenticRL

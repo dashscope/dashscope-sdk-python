@@ -2,6 +2,8 @@
 
 > **English** | [中文](README_zh.md)
 
+Shared Python/Java site structure: [documentation template](../DOCS_TEMPLATE.md).
+
 The documentation is a MkDocs Material project (the same stack as the FastAPI
 docs): site configuration lives in `mkdocs.yml` at the repository root, page
 sources live in `docs/`, covering the dashscope 2.0 API. The API reference is
@@ -19,7 +21,8 @@ under `/zh/`), with a language selector in the header (provided by the
     docs/
     ├── en/          # default language (English), mirrors the same subtree
     │   ├── index.md / features.md / quickstart.md / cli.md
-    │   ├── develop.md / about.md / release-notes.md
+    │   ├── examples.md / develop.md / about.md / release-notes.md
+    │   ├── reference.md   # API overview
     │   ├── guides/  └ reference/
     ├── zh/          # Chinese translation, one-to-one with en/
     ├── overrides/   # Material template override (per-page action block)
@@ -61,8 +64,12 @@ under `/zh/`), with a language selector in the header (provided by the
     every PR (any warning or broken reference fails the build)
     and on pushes to `main` that touch `docs/`, `dashscope/`, `mkdocs.yml` or
     `requirements-doc.txt`. Pushes to `main` additionally deploy the HTML to
-    GitHub Pages (always showing the latest docs, independent of the
-    tag-driven release workflow).
+    GitHub Pages. Publishing a GitHub Release dispatches another docs run
+    on `main` to refresh the release-notes table. Manual runs on `main`
+    also deploy; manual runs on other refs only validate the build.
+    Deployments share one concurrency group, while PR checks and Release
+    dispatchers stay separate. The `github-pages` environment can keep its
+    deployment policy restricted to the `main` branch.
 
     One-time repository setup required: **Settings → Pages → Build and
     deployment → Source = "GitHub Actions"**. After the first successful

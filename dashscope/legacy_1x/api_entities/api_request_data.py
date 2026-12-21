@@ -18,11 +18,17 @@ class ApiRequestData:
         task_group,
         task,
         function,
-        input_data,
-        form,
-        is_binary_input,
-        api_protocol,
+        input_data=None,
+        form=None,
+        is_binary_input=False,
+        api_protocol=None,
+        *,
+        input=None,  # pylint: disable=redefined-builtin
     ) -> None:
+        # ``input`` is the 1.x keyword (used by MetaGPT); ``input_data``
+        # is the legacy_1x spelling and wins when both are given.
+        if input_data is None:
+            input_data = input
         self.model = model
         self.task = task
         self.task_group = task_group

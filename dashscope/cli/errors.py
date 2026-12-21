@@ -492,11 +492,17 @@ def _click_passthrough() -> Tuple[type[BaseException], ...]:
     the real click ones, so listing only ``click`` lets a missing argument
     (``typer._click.exceptions.MissingParameter``) slip past the
     ``except`` below into the generic branch and come out mislabelled
-    ``server``.
+    ``server``. Real click is optional: newer typer vendors it and does
+    not install it, so a missing ``click`` must not break CLI import.
     """
-    import click  # pylint: disable=import-outside-toplevel
+    try:
+        import click  # pylint: disable=import-outside-toplevel
+    except ImportError:  # typer>=0.26 ships its own click; none installed
+        click = None
 
-    classes = [click.exceptions.Exit, click.UsageError, click.Abort]
+    classes = []
+    if click is not None:
+        classes = [click.exceptions.Exit, click.UsageError, click.Abort]
     # typer.Exit subclasses click.exceptions.Exit on modern typer; keep
     # both spellings so an older typer still passes usage errors through.
     typer_exit = getattr(typer, "Exit", None)

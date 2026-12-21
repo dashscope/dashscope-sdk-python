@@ -18,6 +18,10 @@ description: "语音合成、识别、实时会话与音色定制 API 参考。"
 
 ::: dashscope.resources.audio.tts.SynthesisSession
 
+::: dashscope.resources.audio.tts.SynthesisResult
+
+::: dashscope.resources.audio.tts.SynthesisStream
+
 ::: dashscope.resources.audio.http_tts.HttpTts
 
 ::: dashscope.resources.audio.http_tts.AsyncHttpTts

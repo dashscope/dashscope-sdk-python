@@ -33,13 +33,12 @@ SDK 采用
   `AgentStudioError` 等历史名称只是别名；Agentic RL 保留专用的
   `AgenticRLError` 子类，但同属该体系。
 - 需要 Python 3.9+；可选交互式助手（`dashscope[expert]`）需要 Python 3.10+。
-- 当前 SDK 版本：**{{ sdk_version }}** —— 见[发行说明](release-notes.md)。
+- 文档对应源码版本：**{{ sdk_version }}**。已发布版本见[发行说明](release-notes.md)。
 
 ## 获取帮助
 
 - 在 [GitHub Issues](https://github.com/dashscope/dashscope-sdk-python/issues)
   反馈缺陷与需求。
-- 浏览 [API 参考](reference/client.md)或[快速开始](quickstart.md)。
-- 失败的调用可以自我解释：启用 devkit 诊断后，
-  `DashScopeError.diagnosis` 会给出结构化修复建议
-  （见[开发工具](reference/devkit.md)）。
+- 浏览 [API 总览](reference.md)或[快速开始](quickstart.md)。
+- 去[示例中心](examples.md)找可运行代码，或按[开发者指南](develop.md)参与贡献。
+- 请求失败时可读取 `DashScopeError.diagnosis`；命中规则时会返回本地修复建议，见[错误与诊断](guides/errors.md)。

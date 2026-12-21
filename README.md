@@ -28,10 +28,11 @@ The DashScope Python SDK is the official client for [Alibaba Cloud Model Studio 
 pip install -U dashscope
 ```
 
-The base install covers SDK API calls, the `dashscope` CLI command, Agentic RL fine-tuning and the local tokenizer. Python 3.9+ is required. Optional feature groups configure the AI assistant provided by `dashscope-agenticx`; the assistant requires Python 3.10+:
+The base install covers SDK API calls, the `dashscope` CLI command, Agentic RL job submission and reward/rollout authoring, and the local tokenizer. Python 3.9+ is required. Optional feature groups configure the AI assistant provided by `dashscope-agenticx`; the assistant requires Python 3.10+:
 
 | Extra | Provides | Install |
 |-------|----------|---------|
+| `agentic-rl` | Agentic RL reward/rollout function server and OpenTelemetry tracing | `pip install "dashscope[agentic-rl]"` |
 | `expert` | Interactive AI assistant (DashScope SDK Expert) | `pip install "dashscope[expert]"` |
 | `expert-openai` | Run the assistant on an OpenAI-compatible model provider | `pip install "dashscope[expert-openai]"` |
 | `expert-anthropic` | Run the assistant on an Anthropic model provider | `pip install "dashscope[expert-anthropic]"` |
@@ -529,7 +530,7 @@ The SDK integrates an interactive AI assistant, **DashScope SDK Expert**, powere
 | Entry point | Implementation | Examples |
 |-------------|----------------|----------|
 | `dashscope` | 2.0, following the SDK resource tree | `chat create`, `apps completions create`, `multimodal chat create`, `rl jobs create`, `rl functions register`, `images jobs create`, `audio asr transcribe`, `agentstudio sessions events send` |
-| `dashscope1` | 1.x, using the 1.x SDK | `generation call`, `application call`, `image-synthesis create`, `multimodal-conversation call`, `fine-tunes call`, `agentic-rl run`, `auth login`, `oss upload` |
+| `dashscope1` | 1.x, using the 1.x SDK | `generation create`, `application create`, `image-synthesis create`, `multimodal-conversation create`, `fine-tunes call`, `agentic-rl run`, `auth login`, `oss upload` |
 
 The two CLI trees do not dispatch to or normalize arguments for each other. Running a 1.x-only command through `dashscope` exits with a usage error and points to `dashscope1`. Their module entry points are likewise independent:
 

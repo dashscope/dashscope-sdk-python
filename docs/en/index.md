@@ -17,6 +17,7 @@ agentic RL, managed agents and applications.
 
 <div class="hero-cta" markdown>
 [Quickstart](quickstart.md){ .md-button .md-button--primary }
+[Explore examples](examples.md){ .md-button }
 [Get an API key](https://bailian.console.aliyun.com/){ .md-button }
 </div>
 
@@ -42,13 +43,13 @@ Migrating existing 1.x code? See [Migrating from 1.x](migration.md).
 
     ---
 
-    `AsyncClient` mirrors the sync surface, so `await` is a drop-in switch.
+    Await supported HTTP operations with `AsyncClient`. Duplex WebSocket voice sessions remain sync-only.
 
--   :material-api:{ .lg .middle } **Three protocols**
+-   :material-api:{ .lg .middle } **Three chat protocols**
 
     ---
 
-    `native`, `openai` and `anthropic` wire protocols on the same client.
+    Chat completions can use the `native`, `openai`, or `anthropic` protocol adapter.
 
 -   :material-waveform:{ .lg .middle } **Text-like streaming**
 
@@ -91,8 +92,10 @@ pip install -U dashscope
 ```
 
 The base install covers SDK API calls, the `dashscope` CLI, Agentic RL
-fine-tuning and the local tokenizer. Optional extras configure the interactive
-AI assistant, e.g. `pip install "dashscope[expert]"` (see
+job submission and reward/rollout authoring, and the local tokenizer.
+The RL function server and OpenTelemetry tracing need
+`pip install "dashscope[agentic-rl]"`. Optional extras also configure the
+interactive AI assistant, e.g. `pip install "dashscope[expert]"` (see
 [SDK Expert](guides/expert.md)).
 
 ## Examples
@@ -211,15 +214,15 @@ dashscope expert "how do I stream chat output?" # ask once and exit
 See [SDK Expert (AgenticX)](guides/expert.md) for launch modes, the first-run
 expert profile and troubleshooting.
 
-## Protocols
+## Protocols and transport { #protocols }
 
-The same call can speak three wire protocols:
+Choose one of three protocol adapters for `client.chat.completions` with `protocol=`. Non-streaming chat uses HTTP/JSON, and streaming chat returns SSE:
 
 ```python
 client = dashscope.Client(protocol="openai")  # or "native", "anthropic"
 ```
 
-See [Protocols](reference/protocols.md).
+Duplex realtime voice uses WebSocket. Choose the appropriate audio resource; the chat `protocol=` setting does not select an audio protocol. See [Protocols and transport](reference/protocols.md) and the [Audio guide](guides/audio.md).
 
 ## Errors and diagnosis
 

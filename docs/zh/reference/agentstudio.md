@@ -55,6 +55,34 @@ with client.sessions.events.stream(session.id) as stream:
 
 ::: dashscope.applications.agentstudio.resources.session_events.AsyncSessionEvents
 
+## 会话 Inbox（消息引导）
+
+任务运行中提交的消息默认以 `next_turn` 等待。通过
+`client.sessions.inbox.list(session_id)` 获取有序等待项及终态 `steered`
+投影，再把等待消息引导到当前运行中的任务。引导不会创建新 Turn，也不会
+中断正在进行的模型调用或工具执行。
+
+若想在发送时直接引导（而非先排队再引导），给 `client.sessions.events.send(...)`
+传 `delivery=DeliveryMode.STEER`；默认 `next_turn`（或不传 `delivery`）则排队。
+
+```python
+inbox = client.sessions.inbox.list(session_id)
+if inbox.items:
+    result = client.sessions.inbox.steer(
+        session_id,
+        inbox.items[0].event_id,
+    )
+```
+
+编辑使用 `edit(..., expected_version=...)` 做乐观并发控制；撤回等待项使用
+`cancel(...)`。异步客户端通过 `client.sessions.inbox` 提供同名方法。
+
+::: dashscope.applications.agentstudio.resources.session_inbox.SessionInbox
+::: dashscope.applications.agentstudio.resources.session_inbox.AsyncSessionInbox
+::: dashscope.applications.agentstudio.InboxList
+::: dashscope.applications.agentstudio.InboxItem
+::: dashscope.applications.agentstudio.InboxPatchResult
+
 ::: dashscope.applications.agentstudio.resources.session_threads.SessionThreads
 
 ::: dashscope.applications.agentstudio.resources.session_threads.AsyncSessionThreads
@@ -66,6 +94,102 @@ with client.sessions.events.stream(session.id) as stream:
 ::: dashscope.applications.agentstudio.resources.session_resources.SessionResources
 
 ::: dashscope.applications.agentstudio.resources.session_resources.AsyncSessionResources
+
+## Dynamic Workflow
+
+通过 `client.dynamic_workflows` 管理已发布的 JavaScript Workflow；
+创建、更新成功即产生发布版本，执行由 Agent 的 Workflow 工具发起。
+
+```python
+from dashscope.applications.agentstudio import Client
+
+client = Client(workspace="YOUR_WORKSPACE_ID")
+workflow = client.dynamic_workflows.create(
+    name="sum-workflow",
+    script="export const meta={name:'sum-workflow'}; return {sum:Number(args.a)+Number(args.b)};",
+)
+agent = client.agents.create(
+    name="workflow-coordinator",
+    model="qwen-plus",
+    multiagent={
+        "type": "coordinator",
+        "agents": [],
+        "workflows": {
+            "type": "enabled",
+            "inline_agents": {"type": "enabled"},
+            "predefined_agents": [],
+        },
+        "reuse_workflows": {
+            "type": "enabled",
+            "workflows": [{"id": workflow.id, "version": workflow.version}],
+        },
+    },
+)
+```
+
+更新时省略字段表示保持原值，`description=None` 可清空描述，
+`input_schema=None` 或 `{}` 可清空输入约束，空更新不增加版本。
+`archive` 只设置归档标志；已归档资源仍可查询详情和历史版本。
+`list` 支持 `limit`、`page`、`include_archived`，`list_versions`
+支持 `limit`、`page`，均返回可继续迭代的游标分页对象。
+修改 Agent 并传入 `multiagent` 时，需完整发送要保留的 `agents`、
+`workflows` 和 `reuse_workflows` 配置，并在新 Session 中使用更新后的
+Agent 版本。
+
+`multiagent.advisor` 采用三态更新语义：
+
+1. 省略 `advisor`：保留现有 Advisor 配置；
+2. 传入 `AdvisorConfig.enabled("<model_id>")`：启用或替换 Advisor 配置；
+3. 显式传入 `advisor=None`（或赋值 `agent.multiagent.advisor = None`）：
+   清空 Advisor 配置。
+
+```python
+from dashscope.applications.agentstudio import AdvisorConfig
+from dashscope.applications.agentstudio.types import MultiAgentConfig
+
+# 从当前 Agent 保留已有的 agents / workflows / reuse_workflows。
+# 注意：传入 agents=[] 会清空现有子代理编队，仅适用于 Advisor-only 模式。
+existing = agent.multiagent
+base = {
+    "agents": existing.agents if existing else [],
+    "workflows": existing.workflows if existing else None,
+    "reuse_workflows": existing.reuse_workflows if existing else None,
+}
+
+# 1) 省略 advisor：保留现有配置
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base),
+)
+
+# 2) 启用或替换 advisor
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(
+        **base,
+        advisor=AdvisorConfig.enabled("qwen3.8-max"),
+    ),
+)
+
+# 3) 显式清空 advisor（也可直接赋值 existing.advisor = None）
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base, advisor=None),
+)
+```
+
+可运行的管理流程及 Agent 固定版本绑定示例见
+[Dynamic Workflow 指南](../guides/recipes.md#dynamic-workflow)。
+
+::: dashscope.applications.agentstudio.resources.dynamic_workflows.DynamicWorkflows
+
+::: dashscope.applications.agentstudio.resources.dynamic_workflows.AsyncDynamicWorkflows
 
 ## 环境与部署
 
@@ -86,6 +210,8 @@ with client.sessions.events.stream(session.id) as stream:
 ::: dashscope.applications.agentstudio.resources.files.Files
 
 ::: dashscope.applications.agentstudio.resources.files.AsyncFiles
+
+::: dashscope.applications.agentstudio.resources.files.FileContent
 
 ## 记忆
 
@@ -130,6 +256,14 @@ with client.sessions.events.stream(session.id) as stream:
 ::: dashscope.applications.agentstudio.resources.webhook_endpoints.WebhookEndpoints
 
 ::: dashscope.applications.agentstudio.resources.webhook_endpoints.AsyncWebhookEndpoints
+
+## 用量（Usage）
+
+`client.usage` —— 工作空间、智能体与会话的用量汇总及趋势。
+
+::: dashscope.applications.agentstudio.resources.usage.Usage
+
+::: dashscope.applications.agentstudio.resources.usage.AsyncUsage
 
 ## 客户端事件辅助函数
 
@@ -250,3 +384,146 @@ with client.sessions.events.stream(session.id) as stream:
 ::: dashscope.applications.agentstudio.StreamError
 
 ::: dashscope.applications.agentstudio.StreamClosedError
+
+## Sandbox
+
+通过 AgentStudio 客户端的 `client.sandbox`，或直接创建 `SandboxClient` /
+`AsyncSandboxClient`，管理模板、实例、文件、托管 Harness Agent 和原生 Web UI。
+
+### 客户端
+
+::: dashscope.applications.agentstudio.sandbox.client.SandboxClient
+
+::: dashscope.applications.agentstudio.sandbox.client.AsyncSandboxClient
+
+
+### 异常
+
+::: dashscope.applications.agentstudio.sandbox.exceptions.SandboxAPIError
+
+::: dashscope.applications.agentstudio.sandbox.exceptions.SandboxWaitTimeoutError
+
+
+### 类型与请求
+
+::: dashscope.applications.agentstudio.sandbox.models.OfficialImage
+
+::: dashscope.applications.agentstudio.sandbox.models.ModelConfig
+
+::: dashscope.applications.agentstudio.sandbox.models.LaunchRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.Compute
+
+::: dashscope.applications.agentstudio.sandbox.models.FileMount
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateCreateRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateUpdateRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.SandboxCreateRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.ConnectionOptions
+
+::: dashscope.applications.agentstudio.sandbox.models.SandboxConnection
+
+::: dashscope.applications.agentstudio.sandbox.models.SandboxInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateMount
+
+::: dashscope.applications.agentstudio.sandbox.models.BuildStatus
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentInstanceInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentOperationInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentPage
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentSessionInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentTurnInfo
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentTemplateConfig
+
+::: dashscope.applications.agentstudio.sandbox.models.TurnResult
+
+::: dashscope.applications.agentstudio.sandbox.models.UploadedFile
+
+::: dashscope.applications.agentstudio.sandbox.models.TemplateFile
+
+::: dashscope.applications.agentstudio.sandbox.models.UploadTicket
+
+::: dashscope.applications.agentstudio.sandbox.models.UploadRequest
+
+::: dashscope.applications.agentstudio.sandbox.models.Record
+
+::: dashscope.applications.agentstudio.sandbox.models.Input
+
+::: dashscope.applications.agentstudio.sandbox.models.AgentImage
+
+
+### Harness Agent
+
+::: dashscope.applications.agentstudio.sandbox.agents.AgentsClient
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncAgentsClient
+
+::: dashscope.applications.agentstudio.sandbox.agents.AgentHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncAgentHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.SessionHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncSessionHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.TurnHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncTurnHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.OperationHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncOperationHandle
+
+::: dashscope.applications.agentstudio.sandbox.agents.LaunchOperation
+
+::: dashscope.applications.agentstudio.sandbox.agents.AsyncLaunchOperation
+
+
+### 事件订阅
+
+::: dashscope.applications.agentstudio.sandbox.streaming.EventSubscription
+
+::: dashscope.applications.agentstudio.sandbox.streaming.AsyncEventSubscription
+
+
+### Sandbox 实例
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.SandboxesClient
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.AsyncSandboxesClient
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.SandboxHandle
+
+::: dashscope.applications.agentstudio.sandbox.sandboxes.AsyncSandboxHandle
+
+
+### 模板
+
+::: dashscope.applications.agentstudio.sandbox.templates.TemplatesClient
+
+::: dashscope.applications.agentstudio.sandbox.templates.AsyncTemplatesClient
+
+
+### 模板文件
+
+::: dashscope.applications.agentstudio.sandbox.template_files.TemplateFilesClient
+
+::: dashscope.applications.agentstudio.sandbox.template_files.AsyncTemplateFilesClient
+
+
+### 原生 Web UI
+
+::: dashscope.applications.agentstudio.sandbox.web_ui.SandboxWebUi
+
+::: dashscope.applications.agentstudio.sandbox.web_ui.WebUiOptions

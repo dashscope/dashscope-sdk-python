@@ -11,6 +11,57 @@ mirrors the HTTP calls with `await`; the WebSocket speech synthesis and
 file recognition examples below are sync-only. Response fields are typed —
 the [API Reference](../reference/client.md) documents each one.
 
+## Dynamic Workflows
+
+AgentStudio manages published JavaScript Workflow definitions. Configure a workspace
+with `DASHSCOPE_WORKSPACE`; `DASHSCOPE_AGENTSTUDIO_URL` optionally overrides its endpoint.
+
+```python
+from dashscope import Client
+
+with Client() as client:
+    studio = client.agentstudio
+    workflow = studio.dynamic_workflows.create(
+        name="echo-workflow",
+        script=(
+            "export const meta={name:'echo-workflow'}; "
+            "return {value:args.value};"
+        ),
+        input_schema={"type": "object"},
+    )
+    try:
+        # Omitted script and input_schema stay unchanged.
+        studio.dynamic_workflows.update(workflow.id, description="Echo")
+        studio.dynamic_workflows.update(
+            workflow.id, description=None, input_schema=None,
+        )
+        latest = studio.dynamic_workflows.retrieve(workflow.id)
+        fixed = studio.dynamic_workflows.retrieve_version(workflow.id, 1)
+        print("latest:", latest.version, "fixed:", fixed.version)
+        for item in studio.dynamic_workflows.list(
+            limit=10, include_archived=False,
+        ):
+            print(item.id, item.version)
+        for item in studio.dynamic_workflows.list_versions(workflow.id, limit=10):
+            print(item.version)
+    finally:
+        studio.dynamic_workflows.archive(workflow.id)
+```
+
+Creation publishes version 1; updates publish immutable versions. Omitted fields
+stay unchanged, `None` clears description/input constraints, and `{}` also clears
+input constraints. An empty update leaves the version unchanged. Both list methods
+auto-paginate; definition lists support `include_archived`, and list items retain
+their script and input schema. Archived definitions and versions remain readable.
+`AsyncClient.agentstudio` provides the same operations with `await` and `async for`.
+
+Agent configuration uses independent `multiagent.workflows` and
+`multiagent.reuse_workflows` permission switches. Bind existing Workflows by ID and
+fixed version; Agent Workflow tools initiate execution. See the [AgentStudio
+reference](../reference/agentstudio.md) and the complete
+[Dynamic Workflow recipe](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/03_agent_recipes/agentstudio_dynamic_workflows.py),
+which binds version 1 to an Agent and archives both dedicated resources in `finally`.
+
 ## Multimodal understanding
 
 ```python
@@ -35,10 +86,14 @@ with Client() as client:
 The sample image is a public Aliyun docs asset — replace it with your own
 publicly reachable URL.
 
+??? example "Full runnable example: multimodal_chat.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/multimodal_vision/multimodal_chat.py"
+    ```
+
 ## Image generation
 
-`generate()` submits the task and waits for it; the finished job carries
-the result URLs.
+Use `generate()` when you only need the result URLs. Some image models return a synchronous `Job` without a task ID to poll. To track the job elsewhere, explicitly call `client.images.jobs.create(...)` and save the `task_id`. See [images and videos](images-videos.md).
 
 ```python
 from dashscope import Client
@@ -50,6 +105,11 @@ with Client() as client:
     )
     print(job.image_urls)
 ```
+
+??? example "Full runnable example: images.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/image_video_synthesis/images.py"
+    ```
 
 ## Video generation
 
@@ -64,6 +124,11 @@ with Client() as client:
     print(job.video_url)
 ```
 
+??? example "Full runnable example: videos.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/image_video_synthesis/videos.py"
+    ```
+
 ## Text embeddings
 
 ```python
@@ -76,6 +141,11 @@ with Client() as client:
     )
     print(len(resp.embeddings[0].embedding))
 ```
+
+??? example "Full runnable example: embeddings.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/embeddings/embeddings.py"
+    ```
 
 ## Rerank
 
@@ -92,6 +162,11 @@ with Client() as client:
     print(resp.results)
 ```
 
+??? example "Full runnable example: rerank.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/rerank/rerank.py"
+    ```
+
 ## Decision model
 
 `client.decision` calls the System One decision model: it answers typed
@@ -102,11 +177,11 @@ probability distributions without generating text. See
 
 ```python
 from dashscope import Client
-from dashscope.resources.decision import ChoiceQuestion, NoulQuestion
+from dashscope.resources.decision import DECISION_MODEL, ChoiceQuestion, NoulQuestion
 
 with Client() as client:
     resp = client.decision.create(
-        model="decision-model-preview",
+        model=DECISION_MODEL,
         state={"ticket_id": "T-1001", "content": "I was charged twice"},
         questions={
             "department": ChoiceQuestion(
@@ -125,6 +200,11 @@ with Client() as client:
     print(resp.answers["escalate"].noul)  # P(yes), 0=no 1=yes
 ```
 
+??? example "Full runnable example: decision.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/decision/decision.py"
+    ```
+
 ## Token counting
 
 Pass `messages=[...]` instead of `prompt` to count a chat message list.
@@ -139,6 +219,11 @@ with Client() as client:
     )
     print(resp.input_tokens)
 ```
+
+??? example "Full runnable example: tokenization.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/text_generation/tokenization.py"
+    ```
 
 ## Speech synthesis
 
@@ -161,6 +246,11 @@ with Client() as client:
         f.write(audio)
 ```
 
+??? example "Full runnable example: tts_websocket.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/audio/tts_websocket.py"
+    ```
+
 ## File recognition
 
 !!! note "Sync-only WebSocket API"
@@ -180,6 +270,11 @@ with Client() as client:
 
 See [Audio](../reference/audio.md) and the
 [Qwen Live guide](qwen-live-python-sdk.md) for realtime sessions.
+
+??? example "Full runnable example: asr_file.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/audio/asr_file.py"
+    ```
 
 ## TingWu (offline analysis)
 
@@ -201,6 +296,11 @@ with Client() as client:
     print(result.output)
 ```
 
+??? example "Full runnable example: tingwu.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/audio/tingwu.py"
+    ```
+
 ## Application call
 
 ```python
@@ -210,6 +310,11 @@ with Client() as client:
     resp = client.apps.create(app_id="your-app-id", prompt="Introduce yourself")
     print(resp.text)
 ```
+
+??? example "Full runnable example: apps.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/applications/apps.py"
+    ```
 
 ## File upload
 
@@ -221,6 +326,11 @@ with Client() as client:
     print(file.file_id)
 ```
 
+??? example "Full runnable example: files.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/files/files.py"
+    ```
+
 ## Model list
 
 ```python
@@ -230,6 +340,11 @@ with Client() as client:
     page = client.models.list()
     print(len(page.items), "models available")
 ```
+
+??? example "Full runnable example: models.py (auto-synced)"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/models/models.py"
+    ```
 
 The full interface for the remaining capabilities — batch jobs,
 fine-tunes, model deployments, agentic RL and multimodal embeddings —

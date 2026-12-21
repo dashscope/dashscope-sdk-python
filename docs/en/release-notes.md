@@ -5,18 +5,12 @@ description: "Release notes and changelog pointers for the dashscope Python SDK,
 
 The authoritative, per-release changelog is published on
 [GitHub Releases](https://github.com/dashscope/dashscope-sdk-python/releases).
-This page summarizes the major lines and links to recent tags.
-Current SDK version: **{{ sdk_version }}**.
+The recent-releases table below is rendered from GitHub Releases at docs
+build time, so it refreshes automatically when a release is published;
+each tag links to its full release notes.
+Documentation source version: **{{ sdk_version }}**. Published versions are listed below.
 
-## Recent releases
-
-| Tag | Notes |
-| --- | --- |
-| v2.1.0 | [See release page](https://github.com/dashscope/dashscope-sdk-python/releases/tag/v2.1.0) |
-| v2.0.4 | [See release page](https://github.com/dashscope/dashscope-sdk-python/releases/tag/v2.0.4) |
-| v2.0.3 | [See release page](https://github.com/dashscope/dashscope-sdk-python/releases/tag/v2.0.3) |
-| v2.0.2 | [See release page](https://github.com/dashscope/dashscope-sdk-python/releases/tag/v2.0.2) |
-| v2.0.1 | [See release page](https://github.com/dashscope/dashscope-sdk-python/releases/tag/v2.0.1) |
+{{ release_notes }}
 
 ## 2.0 highlights
 
@@ -30,9 +24,8 @@ of the OpenAI SDK:
 - **Errors** — typed `DashScopeError` exceptions raised by default.
 - **Streaming** — `ChatStream` with `.text_stream`, `.reasoning_stream` and
   `.get_final_message()`.
-- **Protocols** — one client speaks `native`, `openai` or `anthropic`
-  via `protocol=`.
-- **Async** — `dashscope.AsyncClient()` mirrors the sync surface.
+- **Protocols** — chat completions select the `native`, `openai`, or `anthropic` adapter with `protocol=`. See [Protocols and transport](reference/protocols.md).
+- **Async** — 2.0 introduced `dashscope.AsyncClient()`. The current 2.x line supports async HTTP text-to-speech and batch transcription; duplex WebSocket voice sessions remain sync-only. See [Async client](guides/async.md).
 - **Connections** — one keep-alive pool per client, shared across resources.
 - **Configuration** — layered: arguments → `dashscope.settings` → environment
   → `~/.dashscope/config.toml`.

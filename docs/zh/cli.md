@@ -79,6 +79,4 @@ dashscope expert "问题"            # 一次性提问后退出
 
 ## 1.x CLI
 
-**旧版命令树（`generation create`、`application create`、`files.upload`、
-`login` 等）单独安装为 `dashscope1`，已冻结。**在 `dashscope` 下运行
-1.x 命令名只会打印迁移提示，指向 `dashscope1` 或对应的命令。
+**冻结的 1.x 命令树通过独立入口 `dashscope1` 使用。** 例如 `dashscope1 generation create`、`dashscope1 application create`、`dashscope1 files upload` 和 `dashscope1 auth login`。在 `dashscope` 下运行 1.x 专有命令会收到迁移提示。

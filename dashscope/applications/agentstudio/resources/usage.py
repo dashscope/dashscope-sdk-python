@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+__all__ = ["AsyncUsage", "Usage"]
+
 _PATH_USAGE_SUMMARY = "/usage/summary"
 _PATH_USAGE_TREND = "/usage/trend"
 
@@ -25,6 +27,7 @@ class Usage:
         resp = self._client.transport.request(
             "POST",
             _PATH_USAGE_SUMMARY,
+            read_only=True,
             json=dict(params),
         )
         return resp.data
@@ -38,6 +41,7 @@ class Usage:
         resp = self._client.transport.request(
             "POST",
             _PATH_USAGE_TREND,
+            read_only=True,
             json=dict(params),
         )
         return resp.data
@@ -53,6 +57,7 @@ class AsyncUsage:
         resp = await self._client.transport.request(
             "POST",
             _PATH_USAGE_SUMMARY,
+            read_only=True,
             json=dict(params),
         )
         return resp.data
@@ -61,6 +66,7 @@ class AsyncUsage:
         resp = await self._client.transport.request(
             "POST",
             _PATH_USAGE_TREND,
+            read_only=True,
             json=dict(params),
         )
         return resp.data

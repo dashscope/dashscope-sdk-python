@@ -3,6 +3,8 @@ import logging
 import os
 from typing import Optional
 
+from dashscope._config import _resolve_api_key
+
 
 # --------------------------
 # Environment Configuration
@@ -46,26 +48,19 @@ FC_API_KEY = os.environ.get("FC_API_KEY", DASHSCOPE_API_KEY)
 def resolve_api_key(api_key: Optional[str] = None) -> str:
     """Resolve the DashScope credential at call time.
 
-    Prefers an explicitly supplied key (instance-scoped), then falls back
-    to the current environment. Never reads the import-time constant, so a
-    key set after import -- or held by one ``AgenticRL`` instance among
-    many in the same process -- is honored.
+    Uses the same credential sources as ``Client``, including the current
+    environment and config/key files. Never uses the import-time snapshot.
     """
-    return api_key or os.environ.get("DASHSCOPE_API_KEY", "") or ""
+    return _resolve_api_key(api_key or None) or ""
 
 
 def resolve_fc_api_key(api_key: Optional[str] = None) -> str:
     """Resolve the Function Compute credential at call time.
 
     Prefers an explicitly supplied key (instance-scoped), then ``FC_API_KEY``,
-    then ``DASHSCOPE_API_KEY`` from the current environment.
+    then the standard DashScope credential sources.
     """
-    return (
-        api_key
-        or os.environ.get("FC_API_KEY")
-        or os.environ.get("DASHSCOPE_API_KEY")
-        or ""
-    )
+    return api_key or os.environ.get("FC_API_KEY") or resolve_api_key()
 
 
 # --------------------------

@@ -45,13 +45,20 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 
+try:
+    from fastapi import FastAPI, HTTPException, Request
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.responses import JSONResponse
+except ImportError as _server_dep_err:
+    raise ImportError(
+        "The Agentic RL function server requires the 'agentic-rl' extra. "
+        "Install it with: pip install 'dashscope[agentic-rl]'",
+    ) from _server_dep_err
+
+from ...common.constants import LOG_LEVEL
 from ...common.log import logger
 from ...common.utils import (
-    LOG_LEVEL,
     deep_mask,
     get_fc_request_id,
     get_business_summary,

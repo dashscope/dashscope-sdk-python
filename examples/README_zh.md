@@ -126,6 +126,10 @@ examples/
 | `mcp_server_demo/` | 零依赖 MCP（Model Context Protocol）stdio server + client 演示：`server.py` 讲 JSON-RPC 2.0；`client_demo.py` 拉起子进程并跑 initialize -> tools/list -> tools/call。见其 `README.md` | 否 |
 | `agentstudio.py` | AgentStudio 端到端 quickstart（经 `client.agentstudio`）：环境 -> 智能体 -> 会话 -> 流式回复（另附可选的 memory store 演示）；AgentStudio 为 1.x/2.0 两代共用模块，挂载在 2.0 客户端上 | 是 |
 | `agentstudio_deployments.py` | 托管智能体部署：创建 cron 定时部署、触发运行、列出运行记录 | 是 |
+| `agentstudio_dynamic_workflows.py` | Workflow 定义与发布版本、显式空值、Agent 绑定及归档清理 | 是 |
+| `agentstudio_sandbox.py` | Sandbox 模板构建、实例连接与显式清理 | 是 |
+| `agentstudio_sandbox_agent.py` | Harness Agent 对话、独立模型凭据与实例释放 | 是 |
+| `agentstudio_sandbox_web_ui.py` | 原生 Web UI、实例/模板复用与预览清理 | 是 |
 
 ## 04_real_world_scenarios —— 真实场景
 
@@ -575,7 +579,7 @@ dashscope agentstudio sessions events stream "$sid" --deltas message
 dashscope decision create --state @ticket.txt --questions @questions.json
 ```
 
-`--questions` 为每个 id 声明一个 `type`——`choice` 选出一个选项，`noul` 是「是」的概率，`score` 是加权后的档位下标。每个答案回一行并带上置信度，`-o json` 给你 `.answers.<id>.choice` 用来分支。模型不生成散文，所以没有需要从句子里抠出来的东西。`-m` 默认是 `decision-model-preview`，并且**不**读 `default_model`：这是一个决策模型，不是 chat 模型。
+`--questions` 为每个 id 声明一个 `type`——`choice` 选出一个选项，`noul` 是「是」的概率，`score` 是加权后的档位下标。每个答案回一行并带上置信度，`-o json` 给你 `.answers.<id>.choice` 用来分支。模型不生成散文，所以没有需要从句子里抠出来的东西。`-m` 默认是 `decision-model`，并且**不**读 `default_model`：这是一个决策模型，不是 chat 模型。
 
 **CI：破坏性命令需要 `--yes`** 🔑
 

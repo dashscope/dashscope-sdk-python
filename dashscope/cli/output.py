@@ -6,7 +6,7 @@ One rule drives the whole module: **machine formats never pass through
 Rich.** Rich wraps text at the terminal width, which silently corrupts
 JSON for any consumer downstream -- a long ``--output json`` payload
 would arrive with newlines inserted mid-string. So json/yaml/NDJSON go
-out through ``click.echo`` untouched and only the human ``table`` format
+out through ``typer.echo`` untouched and only the human ``table`` format
 gets Rich styling.
 
 That also means a piped ``dashscope ... --output json | jq`` needs no
@@ -20,7 +20,7 @@ import os
 import sys
 from typing import Any, Optional, Sequence
 
-import click
+import typer
 from rich.console import Console
 from rich.table import Table
 
@@ -108,7 +108,7 @@ class Renderer:
 
     def echo(self, text: str = "") -> None:
         """Plain stdout: no markup, no wrapping. Use for payload text."""
-        click.echo(text)
+        typer.echo(text)
 
     def write(self, text: str) -> None:
         """Unbuffered stdout write for incremental streaming."""
@@ -145,12 +145,12 @@ class Renderer:
 
     def print_json(self, obj: Any) -> None:
         payload = to_serializable(obj, verbose=self.verbose)
-        click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
 
     def print_ndjson(self, obj: Any) -> None:
         """One compact, valid JSON object per line (jq-consumable)."""
         payload = to_serializable(obj, verbose=self.verbose)
-        click.echo(
+        typer.echo(
             json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         )
 
@@ -160,7 +160,7 @@ class Renderer:
         import yaml  # pylint: disable=import-outside-toplevel
 
         payload = to_serializable(obj, verbose=self.verbose)
-        click.echo(
+        typer.echo(
             yaml.safe_dump(
                 payload,
                 allow_unicode=True,
@@ -222,7 +222,7 @@ class Renderer:
     ) -> None:
         data = to_serializable(obj, verbose=self.verbose)
         if not isinstance(data, dict):
-            click.echo(data)
+            typer.echo(data)
             return
         keys = list(columns) if columns else list(data)
         table = Table(show_header=False, box=None, pad_edge=False)

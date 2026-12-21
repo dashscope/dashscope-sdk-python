@@ -39,6 +39,8 @@ def invoke(app, runner):
 def home(monkeypatch, tmp_path):
     path = tmp_path / "home"
     monkeypatch.setenv("HOME", str(path))
+    # Windows expanduser() reads USERPROFILE and ignores HOME.
+    monkeypatch.setenv("USERPROFILE", str(path))
     return path
 
 

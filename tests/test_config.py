@@ -431,11 +431,12 @@ def test_api_key_default_key_file(clean_env, tmp_path, monkeypatch):
     key_dir = tmp_path / ".dashscope"
     key_dir.mkdir()
     (key_dir / "api_key").write_text("sk-from-default-file", encoding="utf-8")
-    # expanduser("~") resolves through HOME on POSIX. The clean_env
-    # override of DASHSCOPE_API_KEY_FILE_PATH must go so the default
-    # path resolution is what actually runs.
+    # expanduser("~") resolves through HOME on POSIX and USERPROFILE on
+    # Windows. The clean_env override of DASHSCOPE_API_KEY_FILE_PATH must
+    # go so the default path resolution is what actually runs.
     monkeypatch.delenv("DASHSCOPE_API_KEY_FILE_PATH")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     cfg = resolve_config(config_path="/nonexistent/config.toml")
     assert cfg.api_key == "sk-from-default-file"
 

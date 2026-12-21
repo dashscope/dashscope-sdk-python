@@ -19,6 +19,10 @@ from dashscope.applications.agentstudio.resources.agents import (
     Agents,
     AsyncAgents,
 )
+from dashscope.applications.agentstudio.resources.dynamic_workflows import (
+    AsyncDynamicWorkflows,
+    DynamicWorkflows,
+)
 from dashscope.applications.agentstudio.resources.deployments import (
     AsyncDeploymentRuns,
     AsyncDeployments,
@@ -47,6 +51,10 @@ from dashscope.applications.agentstudio.resources.session_events import (
     _AioTypedEventStream,
     _TypedEventStream,
 )
+from dashscope.applications.agentstudio.resources.session_inbox import (
+    AsyncSessionInbox,
+    SessionInbox,
+)
 from dashscope.applications.agentstudio.resources.sessions import (
     Sessions,
     AsyncSessions,
@@ -71,6 +79,8 @@ from dashscope.applications.agentstudio.resources.webhook_endpoints import (
 __all__ = [
     "Agents",
     "AsyncAgents",
+    "DynamicWorkflows",
+    "AsyncDynamicWorkflows",
     "Deployments",
     "AsyncDeployments",
     "DeploymentRuns",
@@ -89,6 +99,8 @@ __all__ = [
     "AsyncSessions",
     "SessionEvents",
     "AsyncSessionEvents",
+    "SessionInbox",
+    "AsyncSessionInbox",
     "Vaults",
     "AsyncVaults",
     "MemoryStores",

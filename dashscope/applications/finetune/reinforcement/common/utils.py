@@ -5,8 +5,10 @@ import copy
 import fnmatch
 import json
 import os
+import posixpath
 import re
 import shlex
+import stat
 import uuid
 import zipfile
 from typing import Optional, List, Any, Dict, Union, Tuple, Literal
@@ -34,7 +36,6 @@ from .errors import (
     OSSUploadError,
 )
 from .. import (
-    LOG_LEVEL,
     BAILIAN_FILE_API,
     BAILIAN_FILE_TIMEOUT,
     HTTP_REQUEST_TIMEOUT,
@@ -420,6 +421,12 @@ def create_deployment_files(
 ) -> None:
     """Create startup script and requirements file for deployment."""
     try:
+        # Paths inside the deployment archive belong to the Linux runtime,
+        # regardless of the path syntax used by the submitting client.
+        filepath = posixpath.normpath(filepath.replace("\\", "/"))
+        if requirements_path:
+            requirements_path = requirements_path.replace("\\", "/")
+
         # Validate main Python file
         path = os.path.join(dirpath, filepath)
         check_file(path)
@@ -432,11 +439,8 @@ def create_deployment_files(
             logger.debug(f"Found requirements file: {req_path}")
 
         # Create startup script
-        classpath = (
-            os.path.normpath(filepath).replace("/", ".").rsplit(".py", 1)[0]
-            + "."
-            + classname
-        )
+        classpath = filepath.removesuffix(".py").replace("/", ".")
+        classpath = f"{classpath}.{classname}"
         content = generate_agentic_script(
             fc_pypi_lib=FC_PYPI_LIB,
             fc_pypi_repo=FC_PYPI_REPO,
@@ -447,7 +451,7 @@ def create_deployment_files(
         )
 
         start_file = os.path.join(dirpath, FC_FILES_START)
-        with open(start_file, "w", encoding="utf-8") as f:
+        with open(start_file, "w", encoding="utf-8", newline="\n") as f:
             f.write(content)
 
         # Add execute permission on Unix systems
@@ -470,6 +474,25 @@ def zip_files(files: List[str], output_zip: str) -> None:
     with zipfile.ZipFile(output_zip, "w", zipfile.ZIP_DEFLATED) as zipf:
         for file in files:
             zipf.write(file)
+
+
+def _write_deployment_file(
+    zipf: zipfile.ZipFile,
+    file_path: str,
+    archive_path: str,
+) -> None:
+    if archive_path != FC_FILES_START:
+        zipf.write(file_path, archive_path)
+        return
+
+    # A Windows filesystem does not supply Unix executable bits. Store
+    # the intended mode in the archive so Linux can launch the script.
+    entry = zipfile.ZipInfo.from_file(file_path, arcname=archive_path)
+    entry.create_system = 3  # Unix
+    entry.external_attr = (stat.S_IFREG | 0o755) << 16
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    with open(file_path, "rb") as src:
+        zipf.writestr(entry, src.read())
 
 
 # pylint: disable=too-many-branches
@@ -547,7 +570,10 @@ def zip_dir(
 
                     for file in files:
                         file_path = os.path.join(root, file)
-                        rel_path = os.path.relpath(file_path, start=dirpath)
+                        rel_path = os.path.relpath(
+                            file_path,
+                            start=dirpath,
+                        ).replace(os.sep, "/")
 
                         if any(
                             fnmatch.fnmatch(os.path.basename(file), pattern)
@@ -557,7 +583,7 @@ def zip_dir(
                             logger.debug(f"Excluding file: {rel_path}")
                             continue
 
-                        zipf.write(file_path, rel_path)
+                        _write_deployment_file(zipf, file_path, rel_path)
             else:
                 logger.warning(f"Directory not found: {dirpath}")
 
@@ -572,7 +598,11 @@ def zip_dir(
                             logger.debug(f"Excluding extra file: {file}")
                             continue
 
-                        zipf.write(file, os.path.basename(file))
+                        _write_deployment_file(
+                            zipf,
+                            file,
+                            os.path.basename(file),
+                        )
                     else:
                         logger.warning(f"Extra file not found: {file}")
 
@@ -831,37 +861,18 @@ def deep_mask(data: Any) -> Any:
 
 
 def set_api_key(api_key: Optional[str] = None) -> None:
-    """
-    Sets the DashScope API key as an environment variable.
-
-    Args:
-        api_key: The API key to set. If None, it attempts to use the
-                 existing DASHSCOPE_API_KEY environment variable.
-
-    Raises:
-        ConfigurationError: If api_key is not provided and DASHSCOPE_API_KEY
-                    environment variable is not set.
-    """
-    # 1. If api_key is provided, set it and log
+    """Set an explicit key (legacy behavior), or validate SDK credentials."""
     if api_key:
         os.environ["DASHSCOPE_API_KEY"] = api_key
-        logger.debug(
-            f"Set environ DASHSCOPE_API_KEY: "
-            f"{api_key if LOG_LEVEL == 'DEBUG' else secret_part_str(api_key)}",
-        )
+        logger.debug("Set DASHSCOPE_API_KEY from explicit argument.")
         return
 
-    # 2. If api_key is NOT provided, check if env var exists
-    if not os.environ.get("DASHSCOPE_API_KEY"):
+    if not resolve_api_key():
         raise ConfigurationError(
             "DashScope API key is missing. "
-            "Please provide 'api_key' argument or set the "
-            "'DASHSCOPE_API_KEY' environment variable.",
+            "Pass api_key, set DASHSCOPE_API_KEY, or configure the SDK key.",
             error_code=4035,
         )
-
-    # 3. If env var exists, just log that we are using it (optional)
-    logger.debug("Using existing DASHSCOPE_API_KEY from environment.")
 
 
 def get_filepath_classname(full_path: str) -> Tuple[str, str]:

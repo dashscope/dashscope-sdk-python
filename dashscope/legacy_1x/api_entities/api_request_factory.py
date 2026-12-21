@@ -12,6 +12,7 @@ from dashscope.legacy_1x.api_entities.encryption import Encryption
 from dashscope.legacy_1x.api_entities.http_request import HttpRequest
 from dashscope.legacy_1x.api_entities.websocket_request import WebSocketRequest
 from dashscope.legacy_1x.common.constants import (
+    REQUEST_TIMEOUT_KEYWORD,
     SERVICE_API_PATH,
     ApiProtocol,
     HTTPMethod,
@@ -24,6 +25,43 @@ from dashscope.legacy_1x.common.logging import logger
 from dashscope.legacy_1x.common.utils import get_sdk_headers
 from dashscope.legacy_1x.common.env import resolve_base_url
 from dashscope.legacy_1x.protocol.websocket import WebsocketStreamingMode
+
+
+# Restored from dashscope 1.19.3 for integrations pinned to 1.19-era
+# internals (e.g. MetaGPT); 1.x itself removed this helper by 1.27.8.
+# The 13-element tuple contract must not change.
+def _get_protocol_params(kwargs):
+    api_protocol = kwargs.pop("api_protocol", ApiProtocol.HTTPS)
+    ws_stream_mode = kwargs.pop("ws_stream_mode", WebsocketStreamingMode.OUT)
+    is_binary_input = kwargs.pop("is_binary_input", False)
+    http_method = kwargs.pop("http_method", HTTPMethod.POST)
+    stream = kwargs.pop("stream", False)
+    if not stream and ws_stream_mode == WebsocketStreamingMode.OUT:
+        ws_stream_mode = WebsocketStreamingMode.NONE
+
+    async_request = kwargs.pop("async_request", False)
+    query = kwargs.pop("query", False)
+    headers = kwargs.pop("headers", None)
+    request_timeout = kwargs.pop(REQUEST_TIMEOUT_KEYWORD, None)
+    form = kwargs.pop("form", None)
+    resources = kwargs.pop("resources", None)
+    base_address = kwargs.pop("base_address", None)
+    flattened_output = kwargs.pop("flattened_output", False)
+    return (
+        api_protocol,
+        ws_stream_mode,
+        is_binary_input,
+        http_method,
+        stream,
+        async_request,
+        query,
+        headers,
+        request_timeout,
+        form,
+        resources,
+        base_address,
+        flattened_output,
+    )
 
 
 def _build_api_request(  # pylint: disable=too-many-branches
@@ -120,6 +158,24 @@ def _build_api_request(  # pylint: disable=too-many-branches
         InputDataRequired: If input data is missing or invalid.
         UnsupportedApiProtocol: If the API protocol is not supported.
     """
+    # ``timeout`` is the OpenAI-style spelling of ``request_timeout``.
+    # Without this alias it falls through to ``**kwargs`` and is sent to
+    # the service as a model parameter, while the client timeout silently
+    # stays at its default (see error-code report P2-1).
+    if "timeout" in kwargs:
+        alias_timeout = kwargs.pop("timeout")
+        if request_timeout is None:
+            logger.warning(
+                "'timeout' is treated as the client request timeout; "
+                "the canonical keyword is 'request_timeout'.",
+            )
+            request_timeout = alias_timeout
+        else:
+            logger.warning(
+                "Both 'timeout' and 'request_timeout' were provided; "
+                "using 'request_timeout' and ignoring 'timeout'.",
+            )
+
     # Handle stream mode for WebSocket
     if not stream and ws_stream_mode == WebsocketStreamingMode.OUT:
         ws_stream_mode = WebsocketStreamingMode.NONE

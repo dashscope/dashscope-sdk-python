@@ -12,11 +12,9 @@ Two deliberate differences from the 1.x class this was split out of:
 - ``submit_job`` returns ``SubmitResult`` instead of a 1.x ``FineTune``
   dataclass, and posts through ``dashscope.applications.finetune._submit`` instead
   of inheriting ``CreateMixin``.
-- The api key is the constructor argument or ``DASHSCOPE_API_KEY``, never
-  the ``dashscope.api_key`` root global. ``set_api_key`` already writes
-  the argument into that env var and raises when it cannot, so resolution
-  here is unambiguous -- reading the root global could silently disagree
-  with the key this instance was built with.
+- The API key is the constructor argument or the standard 2.x credential
+  chain, never the archived ``dashscope.api_key`` root global. The FC
+  workflow retains its dedicated ``FC_API_KEY`` environment override.
 """
 
 from __future__ import annotations

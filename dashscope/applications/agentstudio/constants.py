@@ -31,6 +31,40 @@ AGENTSTUDIO_MAX_RETRIES = 2
 # ---------------------------------------------------------------------------
 
 
+class WorkflowPermissionType(StrEnum):
+    """Permission switches for Dynamic Workflow capabilities."""
+
+    # Allow the configured capability.
+    ENABLED = "enabled"
+    # Disable the configured capability.
+    DISABLED = "disabled"
+
+
+class AdvisorType(StrEnum):
+    """Advisor configuration type (``multiagent.advisor.type``)."""
+
+    # Enable synchronous text consultation via the built-in advisor tool.
+    ENABLED = "enabled"
+
+
+# Reserved thread/agent identifier used by the built-in Advisor sub-thread.
+ADVISOR_AGENT_NAME = "bailian.advisor"
+
+
+class DynamicWorkflowType(StrEnum):
+    """Resource type returned by the Dynamic Workflow management API."""
+
+    # A reusable JavaScript Workflow definition.
+    DYNAMIC_WORKFLOW = "dynamic_workflow"
+
+
+class DynamicWorkflowStatus(StrEnum):
+    """Publication status, independent of the archived flag."""
+
+    # The version is published and immutable.
+    PUBLISHED = "published"
+
+
 class SSEEventType(StrEnum):
     """Server-sent event types (the value of ``event.type`` in SSE payloads).
 
@@ -167,6 +201,15 @@ class WebhookDeliveryStatus(StrEnum):
     FAILED = "FAILED"
     # The delivery was canceled because its endpoint was disabled or deleted.
     CANCELED = "CANCELED"
+
+
+class DeliveryMode(StrEnum):
+    """How a message sent while a turn is running is delivered."""
+
+    # Default: queue the message and dispatch it once the current turn closes.
+    NEXT_TURN = "next_turn"
+    # Inject the message into the current logical turn at a safe point.
+    STEER = "steer"
 
 
 class WebhookEventType(StrEnum):

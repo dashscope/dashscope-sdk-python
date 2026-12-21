@@ -1,0 +1,23 @@
+---
+description: "按任务选择 HTTP 或 WebSocket，完成语音合成、识别、批量转写与实时对话。"
+---
+# 语音（TTS / ASR / 实时）
+
+按应用需要发送和接收的数据选择传输方式，不要只看是否需要流式。
+
+| 要做的事 | SDK 入口 | 示例 |
+| --- | --- | --- |
+| 用 HTTP 将文本转成音频 | `client.audio.tts.http.synthesize()` 或 `.stream()` | [HTTP 合成](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tts_http.py) |
+| 用 WebSocket 合成语音 | `client.audio.tts.synthesize()` 或 `.stream()` | [WebSocket 合成](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tts_websocket.py) |
+| 将录音提交为转写任务 | `client.audio.asr.jobs.create()` 与 `.wait()` | [批量转写](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/asr_file.py) |
+| 用 WebSocket 边发送音频边识别 | `client.audio.asr.recognize()` 或 `.recognize_file()` | [WebSocket 识别](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/asr_websocket.py) |
+| 和实时模型对话 | Omni/Qwen-Audio 用 `client.audio.realtime.connect()`；Qwen Live 用 `client.audio.live.connect()` | [Omni 示例](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/realtime_omni.py)、[Qwen Live 指南](qwen-live-python-sdk.md) |
+| 转写或分析会议 | `client.tingwu` | [听悟](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/tingwu.py) |
+
+## 连接前先检查
+
+- 音频格式、采样率、声道数须符合模型要求。先用一小段录音验证，再接入麦克风或连续播放。
+- WebSocket 语音会话仅支持同步。需要 HTTP 异步语音能力时，见[异步客户端](async.md)。
+- Qwen Live 与 Omni/Qwen-Audio 的事件协议不同，不能只替换模型名。使用结束后关闭会话，断线后由应用处理。
+
+命令和输入文件见[语音示例目录](https://github.com/dashscope/dashscope-sdk-python/blob/main/examples/01_atomic_capabilities/audio/README.md)，详细签名见[语音 API](../reference/audio.md)。

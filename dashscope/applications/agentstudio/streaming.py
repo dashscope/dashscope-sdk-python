@@ -34,10 +34,10 @@ import logging
 import queue
 import threading
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Dict, Iterator, Optional
+from typing import Any, AsyncIterator, Dict, Iterator, NoReturn, Optional
 
 import httpx
-from httpx_sse import EventSource
+from httpx_sse import EventSource, SSEError
 
 from dashscope.applications.agentstudio import (
     exceptions as _default_exceptions,
@@ -52,16 +52,29 @@ logger = logging.getLogger("dashscope.applications.agentstudio.streaming")
 _DEFAULT_IDLE_TIMEOUT = 120.0
 
 
-def _raise_stream_error(
+def raise_stream_read_error(
     exc: Exception,
-    exceptions_module: Any = _default_exceptions,
-) -> None:
+    exceptions_module: Any,
+    request_id: Optional[str],
+) -> NoReturn:
+    """Translate post-header SSE/binary read failures, not caller errors."""
     if isinstance(exc, exceptions_module.AgentStudioError):
         raise exc
+    if isinstance(exc, SSEError):
+        raise exceptions_module.StreamError(
+            str(exc),
+            request_id=request_id,
+        ) from exc
     if isinstance(exc, httpx.TimeoutException):
-        raise exceptions_module.APITimeoutError(str(exc)) from exc
+        raise exceptions_module.APITimeoutError(
+            str(exc),
+            request_id=request_id,
+        ) from exc
     if isinstance(exc, (httpx.NetworkError, httpx.RemoteProtocolError)):
-        raise exceptions_module.APIConnectionError(str(exc)) from exc
+        raise exceptions_module.APIConnectionError(
+            str(exc),
+            request_id=request_id,
+        ) from exc
     raise exc
 
 
@@ -146,7 +159,11 @@ class EventStream:
                 if item is None:
                     return
                 if isinstance(item, Exception):
-                    _raise_stream_error(item, self.exceptions_module)
+                    raise_stream_read_error(
+                        item,
+                        self.exceptions_module,
+                        self.response.headers.get("x-request-id"),
+                    )
                 yield item
         finally:
             self.close()
@@ -232,7 +249,11 @@ class AsyncEventStream:
                 if item is None:
                     return
                 if isinstance(item, Exception):
-                    _raise_stream_error(item, self.exceptions_module)
+                    raise_stream_read_error(
+                        item,
+                        self.exceptions_module,
+                        self.response.headers.get("x-request-id"),
+                    )
                 yield item
         finally:
             await self.aclose()

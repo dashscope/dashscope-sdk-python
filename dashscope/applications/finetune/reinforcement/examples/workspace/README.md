@@ -56,6 +56,8 @@ Develop functions under the `functions` directory:
 
 > Note: The `functions/` directory must contain an `__init__.py` file
 
+Set `classpath` to a dotted class name such as `functions.reward.reward.DemoRewardProcessor`, or use a path relative to the package directory: `functions/reward/reward.py:DemoRewardProcessor`. Windows backslashes are also supported; use single quotes around such paths in YAML. When submitting with Windows Python, including from Git Bash, the SDK generates `start.sh` for the Linux sandbox. Do not edit or run it locally.
+
 Function components depend on the selected training configuration:
 
 | Configuration | Mode | Custom Rollout | Custom Reward |

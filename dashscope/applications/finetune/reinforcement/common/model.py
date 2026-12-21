@@ -525,25 +525,23 @@ class FunctionComponentModel(BaseModel):
                 requirements_path=self.requirements_path,
             )
 
-            with tempfile.NamedTemporaryFile(
-                suffix=".zip",
-                delete=False,
-            ) as tmp:
+            # Do not keep a temporary ZIP handle open while the packer and
+            # uploader reopen it. Clean up on failed uploads as well.
+            with tempfile.TemporaryDirectory() as tmp:
+                zip_path = os.path.join(tmp, "function.zip")
                 zip_dir(
-                    output_zip=tmp.name,
+                    output_zip=zip_path,
                     dirpath=self.zipdir,
                     extra_files=self.extra_files,
                     rw_type="w",
                 )
 
-                await upload_zip_to_oss_and_by_signed_url(url, tmp.name)
+                await upload_zip_to_oss_and_by_signed_url(url, zip_path)
                 logger.debug(
-                    f"Package uploaded | Size: {os.path.getsize(tmp.name)} "
+                    f"Package uploaded | Size: {os.path.getsize(zip_path)} "
                     f"bytes, Files: "
                     f"{len(self.extra_files) + 1 if self.extra_files else 1}",
                 )
-
-                self.clean_temp_files(tmp.name)
 
         except Exception as e:
             raise OSSUploadError(

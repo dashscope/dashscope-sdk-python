@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Mapping, Optional, Sequence, Union
 
+from dashscope.applications.agentstudio.constants import DeliveryMode
 from dashscope.applications.agentstudio.types.models import (
     BaseModel,
     ModelConfig,
@@ -51,6 +52,106 @@ def _resolve_model(
     if not model.id:
         raise ValueError("model.id is required")
     return model.to_dict()
+
+
+# ===========================================================================
+# Dynamic Workflows
+# ===========================================================================
+
+
+class DynamicWorkflowCreateParams(BaseModel):
+    """Create and publish a Workflow with optional input constraints."""
+
+    _fields = ("name", "script", "description", "input_schema")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        name: str,
+        script: str,
+        description: Optional[str] = None,
+        input_schema: Optional[Mapping[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            name=name,
+            script=script,
+            description=description,
+            input_schema=(
+                dict(input_schema) if input_schema is not None else None
+            ),
+        )
+
+
+class DynamicWorkflowUpdateParams(BaseModel):
+    """Partial update, preserving explicit None for fields that can be cleared."""
+
+    _fields = ("name", "script", "description", "input_schema")
+
+    def __init__(
+        self,
+        *,
+        name: Optional[str] = None,
+        script: Optional[str] = None,
+        description: Any = _NOT_GIVEN,
+        input_schema: Any = _NOT_GIVEN,
+    ) -> None:
+        self._description_given = description is not _NOT_GIVEN
+        self._input_schema_given = input_schema is not _NOT_GIVEN
+        super().__init__(
+            name=name,
+            script=script,
+            description=description if self._description_given else None,
+            input_schema=(
+                dict(input_schema)
+                if self._input_schema_given and input_schema is not None
+                else None
+            ),
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        body = super().to_dict()
+        if self._description_given and self.description is None:
+            body["description"] = None
+        if self._input_schema_given and self.input_schema is None:
+            body["input_schema"] = None
+        return body
+
+
+class DynamicWorkflowVersionListParams(BaseModel):
+    """Cursor pagination for published Workflow versions."""
+
+    _fields = ("limit", "page")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        limit: Optional[int] = None,
+        page: Optional[str] = None,
+    ) -> None:
+        super().__init__(limit=limit, page=page)
+
+
+class DynamicWorkflowListParams(BaseModel):
+    """List definitions; the server excludes archived Workflows by default."""
+
+    _fields = ("limit", "page", "include_archived")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        limit: Optional[int] = None,
+        page: Optional[str] = None,
+        include_archived: Optional[bool] = None,
+    ) -> None:
+        super().__init__(
+            limit=limit,
+            page=page,
+            include_archived=(
+                str(include_archived).lower()
+                if include_archived is not None
+                else None
+            ),
+        )
 
 
 # ===========================================================================
@@ -451,10 +552,13 @@ class SessionListParams(BaseModel):
 class SessionEventSendParams(BaseModel):
     """Request body for ``POST /sessions/{id}/events``.
 
-    The ``input`` array must contain at least one event.
+    The ``input`` array must contain at least one event. ``delivery`` is
+    optional and controls how a message sent while a turn is running is
+    delivered: ``next_turn`` (default) queues it, ``steer`` injects it into
+    the current running turn.
     """
 
-    _fields = ("input",)
+    _fields = ("input", "delivery")
 
     def __init__(  # pylint: disable=useless-parent-delegation
         self,
@@ -462,9 +566,18 @@ class SessionEventSendParams(BaseModel):
         input: Sequence[  # pylint: disable=redefined-builtin
             Mapping[str, Any]
         ],
+        delivery: Optional[DeliveryMode] = None,
     ) -> None:
+        if delivery is not None and delivery not in (
+            DeliveryMode.NEXT_TURN,
+            DeliveryMode.STEER,
+        ):
+            raise ValueError("delivery must be 'next_turn' or 'steer'")
         super().__init__(
             input=[dict(e) for e in input],
+            delivery=DeliveryMode(delivery).value
+            if delivery is not None
+            else None,
         )
 
 
@@ -515,6 +628,27 @@ class SessionEventListParams(BaseModel):
         kwargs["order"] = order
         kwargs["page"] = page
         super().__init__(**kwargs)
+
+
+class InboxPatchParams(BaseModel):
+    """POST body for editing a pending inbox message."""
+
+    _fields = ("content", "expected_version")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        content: Optional[Sequence[Mapping[str, Any]]] = None,
+        expected_version: Optional[int] = None,
+    ) -> None:
+        super().__init__(
+            content=(
+                [dict(block) for block in content]
+                if content is not None
+                else None
+            ),
+            expected_version=expected_version,
+        )
 
 
 # ===========================================================================

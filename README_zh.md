@@ -28,10 +28,11 @@ DashScope Python SDK 是[阿里云百炼（Model Studio）](https://help.aliyun.
 pip install -U dashscope
 ```
 
-基础安装包含 SDK API 调用、`dashscope` CLI 命令、Agentic RL 微调和本地 tokenizer，要求 Python 3.9+。可选功能组用于配置由 `dashscope-agenticx` 提供的 AI 助手；助手要求 Python 3.10+：
+基础安装包含 SDK API 调用、`dashscope` CLI 命令、Agentic RL 任务提交与 reward/rollout 编写、本地 tokenizer，要求 Python 3.9+。可选功能组用于配置由 `dashscope-agenticx` 提供的 AI 助手；助手要求 Python 3.10+：
 
 | Extra | 提供的能力 | 安装命令 |
 |-------|----------|---------|
+| `agentic-rl` | Agentic RL reward/rollout 函数服务器与 OpenTelemetry 链路追踪 | `pip install "dashscope[agentic-rl]"` |
 | `expert` | 交互式 AI 助手（DashScope SDK Expert） | `pip install "dashscope[expert]"` |
 | `expert-openai` | 让助手使用 OpenAI 兼容的模型服务方 | `pip install "dashscope[expert-openai]"` |
 | `expert-anthropic` | 让助手使用 Anthropic 模型服务方 | `pip install "dashscope[expert-anthropic]"` |
@@ -529,7 +530,7 @@ SDK 集成了交互式 AI 助手 **DashScope SDK Expert**，由可选依赖 `das
 | 入口 | 实现 | 示例 |
 |------|------|------|
 | `dashscope` | 2.0，对齐 SDK 资源树 | `chat create`、`apps completions create`、`multimodal chat create`、`rl jobs create`、`rl functions register`、`images jobs create`、`audio asr transcribe`、`agentstudio sessions events send` |
-| `dashscope1` | 1.x，调用 1.x SDK | `generation call`、`application call`、`image-synthesis create`、`multimodal-conversation call`、`fine-tunes call`、`agentic-rl run`、`auth login`、`oss upload` |
+| `dashscope1` | 1.x，调用 1.x SDK | `generation create`、`application create`、`image-synthesis create`、`multimodal-conversation create`、`fine-tunes call`、`agentic-rl run`、`auth login`、`oss upload` |
 
 两套 CLI 不会相互分发命令或转换参数。通过 `dashscope` 运行 1.x 专有命令会返回用法错误，并提示改用 `dashscope1`。两者的模块入口也相互独立：
 
