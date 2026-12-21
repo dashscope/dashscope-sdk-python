@@ -277,7 +277,10 @@ def test_jobs_create_keeps_lora_with_teacher_in_yaml(
     body = submit.call_args.args[0]
     assert body["training_type"] == "pg_opd_lora"
     assert body["teacher_model"] == "teacher"
-    assert body["hyper_parameters"] == {"lora_rank": rank, "rollout_is": "token"}
+    assert body["hyper_parameters"] == {
+        "lora_rank": rank,
+        "rollout_is": "token",
+    }
     assert body["resource_config"] == {
         "mtu_spec_code": "MTU4",
         "mtu_capacity": capacity,
