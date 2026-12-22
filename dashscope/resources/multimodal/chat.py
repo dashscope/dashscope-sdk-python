@@ -64,6 +64,7 @@ class MultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -104,6 +105,7 @@ class MultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -144,6 +146,7 @@ class MultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -183,6 +186,7 @@ class MultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -212,6 +216,10 @@ class MultimodalChat:
     ) -> Union[ChatCompletion, ChatStream, "APIResponse"]:
         """Run one multimodal-generation chat call.
 
+        ``max_tokens`` is deprecated upstream; prefer
+        ``max_completion_tokens`` (the cap on generated tokens, thinking
+        included). Passing both raises ``ValueError``.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -229,6 +237,7 @@ class MultimodalChat:
             temperature=temperature,
             top_p=top_p,
             max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
             stop=stop,
             seed=seed,
             repetition_penalty=repetition_penalty,
@@ -286,6 +295,7 @@ class AsyncMultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -326,6 +336,7 @@ class AsyncMultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -366,6 +377,7 @@ class AsyncMultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -405,6 +417,7 @@ class AsyncMultimodalChat:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -434,6 +447,10 @@ class AsyncMultimodalChat:
     ) -> Union[ChatCompletion, AsyncChatStream, "APIResponse"]:
         """Run one multimodal-generation chat call.
 
+        ``max_tokens`` is deprecated upstream; prefer
+        ``max_completion_tokens`` (the cap on generated tokens, thinking
+        included). Passing both raises ``ValueError``.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -455,6 +472,7 @@ class AsyncMultimodalChat:
             temperature=temperature,
             top_p=top_p,
             max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
             stop=stop,
             seed=seed,
             repetition_penalty=repetition_penalty,

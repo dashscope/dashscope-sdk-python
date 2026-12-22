@@ -41,7 +41,11 @@ from typing import (
 )
 
 from dashscope.errors import BadRequestError, DashScopeError, ErrorCode
-from dashscope.protocols.base import ChatProtocol, ChatRequest
+from dashscope.protocols.base import (
+    ChatProtocol,
+    ChatRequest,
+    _check_token_limits,
+)
 from dashscope.types._parse import parse_model
 from dashscope.types.completions import (
     ChatCompletion,
@@ -670,6 +674,7 @@ class AnthropicProtocol(ChatProtocol):
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -688,6 +693,7 @@ class AnthropicProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
+        _check_token_limits(max_tokens, max_completion_tokens)
         _reject_unsupported(
             (
                 ("seed", seed),
@@ -705,10 +711,15 @@ class AnthropicProtocol(ChatProtocol):
             ),
         )
         wire_messages, system_blocks = _split_messages(messages)
+        # The wire's max_tokens IS the completion cap, so the canonical
+        # max_completion_tokens maps onto it; max_tokens is the deprecated
+        # spelling of the same limit.
         body: Dict[str, Any] = {
             "model": model,
             "messages": wire_messages,
-            "max_tokens": max_tokens or DEFAULT_MAX_TOKENS,
+            "max_tokens": (
+                max_completion_tokens or max_tokens or DEFAULT_MAX_TOKENS
+            ),
         }
         if system_blocks:
             if any("cache_control" in b for b in system_blocks):

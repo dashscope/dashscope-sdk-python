@@ -14,7 +14,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from dashscope.errors import DashScopeError
-from dashscope.protocols.base import ChatProtocol, ChatRequest
+from dashscope.protocols.base import (
+    ChatProtocol,
+    ChatRequest,
+    _check_token_limits,
+)
 from dashscope.types._parse import parse_model
 from dashscope.types.completions import (
     ChatCompletion,
@@ -189,6 +193,7 @@ class OpenAIProtocol(ChatProtocol):
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -207,6 +212,7 @@ class OpenAIProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
+        _check_token_limits(max_tokens, max_completion_tokens)
         body: Dict[str, Any] = {
             "model": model,
             "messages": [_translate_message(m) for m in messages],
@@ -220,6 +226,7 @@ class OpenAIProtocol(ChatProtocol):
             ("temperature", temperature),
             ("top_p", top_p),
             ("max_tokens", max_tokens),
+            ("max_completion_tokens", max_completion_tokens),
             ("stop", stop),
             ("seed", seed),
             ("presence_penalty", presence_penalty),

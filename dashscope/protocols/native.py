@@ -6,7 +6,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
-from dashscope.protocols.base import ChatProtocol, ChatRequest
+from dashscope.protocols.base import (
+    ChatProtocol,
+    ChatRequest,
+    _check_token_limits,
+)
 from dashscope.types.completions import (
     ChatCompletion,
     ChatCompletionChunk,
@@ -112,6 +116,7 @@ class NativeProtocol(ChatProtocol):
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -130,6 +135,7 @@ class NativeProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
+        _check_token_limits(max_tokens, max_completion_tokens)
         parameters: Dict[str, Any] = {"result_format": "message"}
         if stream:
             parameters["incremental_output"] = True
@@ -137,6 +143,7 @@ class NativeProtocol(ChatProtocol):
             ("temperature", temperature),
             ("top_p", top_p),
             ("max_tokens", max_tokens),
+            ("max_completion_tokens", max_completion_tokens),
             ("stop", stop),
             ("seed", seed),
             ("repetition_penalty", repetition_penalty),

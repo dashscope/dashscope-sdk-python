@@ -47,6 +47,19 @@ class ChatRequest:
     headers: Dict[str, str] = field(default_factory=dict)
 
 
+def _check_token_limits(
+    max_tokens: Optional[int],
+    max_completion_tokens: Optional[int],
+) -> None:
+    # max_tokens is the deprecated spelling of the same cap; accepting
+    # both would put two conflicting limits on one request.
+    if max_tokens is not None and max_completion_tokens is not None:
+        raise ValueError(
+            "max_tokens is deprecated and cannot be combined with "
+            "max_completion_tokens; pass max_completion_tokens only",
+        )
+
+
 class ChatProtocol(ABC):
     """Translates canonical chat calls to one wire protocol."""
 
@@ -79,6 +92,7 @@ class ChatProtocol(ABC):
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,

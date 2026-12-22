@@ -249,6 +249,25 @@ class TestChatCreate:
         assert kwargs["enable_thinking"] is True
         assert kwargs["enable_search"] is False
 
+    def test_max_completion_tokens_reaches_the_sdk(self, invoke, multimodal):
+        resource = multimodal()
+        invoke(
+            [
+                "multimodal",
+                "chat",
+                "create",
+                "-m",
+                "qwen-vl-max",
+                "--prompt",
+                "hi",
+                "--max-completion-tokens",
+                "1024",
+            ],
+        )
+        kwargs = resource.chat.calls[0]
+        assert kwargs["max_completion_tokens"] == 1024
+        assert kwargs["max_tokens"] is None
+
     def test_tools_must_be_an_array(self, invoke, multimodal):
         multimodal()
         result = invoke(

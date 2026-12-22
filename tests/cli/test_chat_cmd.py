@@ -535,6 +535,7 @@ class TestParameterPassthrough:
             "temperature",
             "top_p",
             "max_tokens",
+            "max_completion_tokens",
             "seed",
             "tools",
             "stop",
@@ -567,6 +568,22 @@ class TestParameterPassthrough:
         assert call["top_p"] == 0.9
         assert call["max_tokens"] == 128
         assert call["seed"] == 7
+
+    def test_max_completion_tokens_is_forwarded(self, invoke, completions):
+        recorder = completions()
+        invoke(
+            [
+                "-m",
+                "qwen-plus",
+                "--prompt",
+                "hi",
+                "--max-completion-tokens",
+                "2048",
+            ],
+        )
+        call = recorder.calls[0]
+        assert call["max_completion_tokens"] == 2048
+        assert call["max_tokens"] is None
 
     def test_stop_is_repeatable(self, invoke, completions):
         recorder = completions()
