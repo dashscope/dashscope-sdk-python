@@ -334,6 +334,7 @@ functions:
   # ...
 
 training:
+  # Use pg_opd for full-parameter distillation or pg_opd_lora for LoRA. Both require teacher_model.
   type: pg_opd
 ```
 

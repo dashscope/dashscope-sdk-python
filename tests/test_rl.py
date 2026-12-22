@@ -7,10 +7,13 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import httpx
 import pytest
 
 from dashscope.applications.finetune import agentic_rl as agentic_rl_module
+from dashscope.applications.finetune.reinforcement import TuningModel
 from dashscope.applications.finetune.reinforcement.common.errors import (
     AgenticRLError,
     InstanceQueryError,
@@ -231,6 +234,83 @@ def test_jobs_create_uses_v2_api_key_and_init(fake_agentic_rl):
     assert job.request_id == "req-run"
     assert job.status_code == 200
     assert job.finished is False
+
+
+@pytest.mark.parametrize(
+    ("overrides", "rank", "capacity"),
+    [
+        ({}, 64, 24),
+        ({"training": {"hyper_parameters": {"lora_rank": 32}}}, 32, 24),
+        ({"training": {"resources": {"mtu_capacity": 80}}}, 64, 80),
+        ({"training": {"type": "pg_opd_lora"}}, 64, 24),
+    ],
+)
+def test_jobs_create_keeps_lora_with_teacher_in_yaml(
+    tmp_path,
+    monkeypatch,
+    overrides,
+    rank,
+    capacity,
+):
+    config = tmp_path / "opd.yaml"
+    config.write_text(
+        "model: {name: student}\n"
+        "teacher_model: teacher\n"
+        "datasets: [{type: training, file_id: file-train}]\n"
+        "training:\n"
+        "  type: pg_opd_lora\n"
+        "  resources: {mtu_spec_code: MTU4, mtu_capacity: 24}\n"
+        "  hyper_parameters: {lora_rank: 64, rollout_is: token}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "test-key")
+    with patch.object(agentic_rl_module._submit, "post_submit") as submit:
+        submit.return_value = {
+            "status_code": 200,
+            "output": {"job_id": "ft-lora", "status": "PENDING"},
+        }
+        with Client(api_key="test-key", base_url=BASE_URL) as client:
+            job = client.rl.jobs.create(config_path=str(config), **overrides)
+
+    assert job.job_id == "ft-lora"
+    submit.assert_called_once()
+    body = submit.call_args.args[0]
+    assert body["training_type"] == "pg_opd_lora"
+    assert body["teacher_model"] == "teacher"
+    assert body["hyper_parameters"] == {
+        "lora_rank": rank,
+        "rollout_is": "token",
+    }
+    assert body["resource_config"] == {
+        "mtu_spec_code": "MTU4",
+        "mtu_capacity": capacity,
+    }
+
+
+@pytest.mark.parametrize(
+    ("original", "override"),
+    [
+        ("reinforcement", "reinforcement"),
+        ("pg_opd", "pg_opd"),
+        ("pg_opd_lora", "pg_opd"),
+    ],
+)
+def test_other_modes_still_replace_training(tmp_path, original, override):
+    config = tmp_path / "training.yaml"
+    config.write_text(
+        "training:\n"
+        f"  type: {original}\n"
+        "  hyper_parameters: {n_epochs: 2}\n"
+        "  resources: {mtu_capacity: 24}\n",
+        encoding="utf-8",
+    )
+    tuning = TuningModel.load_from_yaml(
+        str(config),
+        training={"type": override, "hyper_parameters": {"n_rollouts": 4}},
+    )
+    assert tuning.training.type == override
+    assert tuning.training.hyper_parameters == {"n_rollouts": 4}
+    assert tuning.training.resources is None
 
 
 def test_jobs_wait_polls_until_terminal():
