@@ -693,7 +693,9 @@ class AnthropicProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
-        _check_token_limits(max_tokens, max_completion_tokens, extra_parameters)
+        _check_token_limits(
+            max_tokens, max_completion_tokens, extra_parameters
+        )
         _reject_unsupported(
             (
                 ("seed", seed),
