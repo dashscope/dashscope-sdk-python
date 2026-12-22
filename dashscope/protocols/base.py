@@ -50,10 +50,21 @@ class ChatRequest:
 def _check_token_limits(
     max_tokens: Optional[int],
     max_completion_tokens: Optional[int],
+    extra_parameters: Optional[Dict[str, Any]] = None,
 ) -> None:
     # max_tokens is the deprecated spelling of the same cap; accepting
-    # both would put two conflicting limits on one request.
-    if max_tokens is not None and max_completion_tokens is not None:
+    # both would put two conflicting limits on one request. The check
+    # spans the parameters escape hatch too: it merges last, so a named
+    # arg plus a hatch key of the OTHER spelling would otherwise slip
+    # two caps onto the wire. Same-key hatch overrides stay allowed --
+    # only one cap reaches the wire there.
+    extra = extra_parameters or {}
+    has_old = max_tokens is not None or extra.get("max_tokens") is not None
+    has_new = (
+        max_completion_tokens is not None
+        or extra.get("max_completion_tokens") is not None
+    )
+    if has_old and has_new:
         raise ValueError(
             "max_tokens is deprecated and cannot be combined with "
             "max_completion_tokens; pass max_completion_tokens only",

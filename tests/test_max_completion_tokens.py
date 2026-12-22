@@ -121,6 +121,46 @@ def test_passing_both_token_limits_raises(protocol):
         )
 
 
+@pytest.mark.parametrize(
+    "protocol",
+    [NativeProtocol(), OpenAIProtocol(), AnthropicProtocol()],
+    ids=["native", "openai", "anthropic"],
+)
+@pytest.mark.parametrize(
+    "named,hatch",
+    [
+        ({"max_tokens": 100}, {"max_completion_tokens": 200}),
+        ({"max_completion_tokens": 200}, {"max_tokens": 100}),
+        ({}, {"max_tokens": 100, "max_completion_tokens": 200}),
+    ],
+    ids=["named-old-hatch-new", "named-new-hatch-old", "hatch-both"],
+)
+def test_named_and_hatch_token_limits_conflict_raises(protocol, named, hatch):
+    # The parameters escape hatch merges last; without this check a
+    # named arg plus a hatch key would put two caps on one request.
+    with pytest.raises(ValueError, match="max_completion_tokens"):
+        protocol.build_chat_request(
+            model="qwen-plus",
+            messages=_MESSAGES,
+            extra_parameters=hatch,
+            **named,
+        )
+
+
+def test_same_key_hatch_override_still_wins():
+    # Hatch-wins precedence for the SAME key is established semantics:
+    # only one cap reaches the wire, so it is not a conflict.
+    request = NativeProtocol().build_chat_request(
+        model="qwen-plus",
+        messages=_MESSAGES,
+        max_tokens=100,
+        extra_parameters={"max_tokens": 300},
+    )
+    params = request.body["parameters"]
+    assert params["max_tokens"] == 300
+    assert "max_completion_tokens" not in params
+
+
 # ---------------------------------------------------------------------------
 # Resource layer (sync + async, chat + multimodal)
 # ---------------------------------------------------------------------------
@@ -175,6 +215,19 @@ def test_chat_create_with_both_limits_raises_before_any_request():
             messages=_MESSAGES,
             max_tokens=100,
             max_completion_tokens=200,
+        )
+    assert "body" not in captured
+
+
+def test_chat_create_named_plus_hatch_conflict_raises_before_any_request():
+    captured = {}
+    client = _capture_client("native", captured)
+    with pytest.raises(ValueError, match="max_completion_tokens"):
+        client.chat.completions.create(
+            model="qwen-plus",
+            messages=_MESSAGES,
+            max_tokens=100,
+            parameters={"max_completion_tokens": 200},
         )
     assert "body" not in captured
 

@@ -135,7 +135,7 @@ class NativeProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
-        _check_token_limits(max_tokens, max_completion_tokens)
+        _check_token_limits(max_tokens, max_completion_tokens, extra_parameters)
         parameters: Dict[str, Any] = {"result_format": "message"}
         if stream:
             parameters["incremental_output"] = True

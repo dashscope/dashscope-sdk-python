@@ -212,7 +212,7 @@ class OpenAIProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
-        _check_token_limits(max_tokens, max_completion_tokens)
+        _check_token_limits(max_tokens, max_completion_tokens, extra_parameters)
         body: Dict[str, Any] = {
             "model": model,
             "messages": [_translate_message(m) for m in messages],
