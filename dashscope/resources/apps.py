@@ -357,6 +357,9 @@ class AppStream:
 
     def close(self) -> None:
         self._inner.close()
+        # Closing an unstarted generator skips its finally block.
+        if not self._response.is_closed:
+            self._response.close()
 
 
 class AsyncAppStream:
@@ -387,6 +390,9 @@ class AsyncAppStream:
 
     async def aclose(self) -> None:
         await self._inner.aclose()
+        # As in AppStream.close(), the response is open before iteration.
+        if not self._response.is_closed:
+            await self._response.aclose()
 
 
 class AppCompletions:

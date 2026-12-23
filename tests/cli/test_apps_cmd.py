@@ -8,6 +8,7 @@ import json
 from types import SimpleNamespace
 from typing import Any, Dict, List
 
+import httpx
 import pytest
 
 from dashscope.cli.app import build_app
@@ -41,7 +42,7 @@ class _Gen:
 
 
 def _stream(events: List[AppCompletion]) -> AppStream:
-    return AppStream(_Gen(events), SimpleNamespace(headers={}))
+    return AppStream(_Gen(events), httpx.Response(200))
 
 
 class _Completions:
@@ -377,7 +378,7 @@ class TestStreaming:
         completions(
             result_fn=lambda kwargs: AppStream(
                 inner,
-                SimpleNamespace(headers={}),
+                httpx.Response(200),
             ),
         )
         result = invoke(
@@ -429,7 +430,7 @@ class TestStreaming:
         completions(
             result_fn=lambda kwargs: AppStream(
                 _Broken([]),
-                SimpleNamespace(headers={}),
+                httpx.Response(200),
             ),
         )
         result = invoke(
