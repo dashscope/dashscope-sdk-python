@@ -268,6 +268,36 @@ class TestChatCreate:
         assert kwargs["max_completion_tokens"] == 1024
         assert kwargs["max_tokens"] is None
 
+    def test_token_limit_conflict_is_a_usage_error(self, invoke, multimodal):
+        # The SDK raises ValueError for the two spellings; the CLI must
+        # render it as a clean usage error, not a traceback.
+        def reject(kwargs):
+            raise ValueError(
+                "max_tokens is deprecated and cannot be combined with "
+                "max_completion_tokens; pass max_completion_tokens only",
+            )
+
+        multimodal(chat_fn=reject)
+        result = invoke(
+            [
+                "multimodal",
+                "chat",
+                "create",
+                "-m",
+                "qwen-vl-max",
+                "--prompt",
+                "hi",
+                "--max-tokens",
+                "64",
+                "--max-completion-tokens",
+                "1024",
+            ],
+        )
+        assert result.exit_code == 2
+        assert "Error [usage]" in result.stderr
+        assert "max_completion_tokens" in result.stderr
+        assert "Traceback" not in result.stderr
+
     def test_tools_must_be_an_array(self, invoke, multimodal):
         multimodal()
         result = invoke(

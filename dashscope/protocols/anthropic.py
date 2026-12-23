@@ -766,6 +766,15 @@ class AnthropicProtocol(ChatProtocol):
             extra_parameters["tool_choice"] = _translate_tool_choice(
                 extra_parameters["tool_choice"],
             )
+        # The body always carries a wire max_tokens (default included),
+        # so a hatch key of the canonical new spelling must map onto it
+        # too -- otherwise the default cap silently wins and an unknown
+        # key rides along. Conflicts were already rejected above, so at
+        # most one spelling is present here. Copy first: never mutate
+        # the caller's dict.
+        if extra_parameters and "max_completion_tokens" in extra_parameters:
+            extra_parameters = dict(extra_parameters)
+            body["max_tokens"] = extra_parameters.pop("max_completion_tokens")
         # Reject unsupported canonical names even when passed via
         # extra_parameters, so they can never slip through silently.
         _reject_unsupported(

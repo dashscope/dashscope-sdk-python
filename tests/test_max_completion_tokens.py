@@ -147,6 +147,52 @@ def test_named_and_hatch_token_limits_conflict_raises(protocol, named, hatch):
         )
 
 
+@pytest.mark.parametrize(
+    "protocol",
+    [NativeProtocol(), OpenAIProtocol(), AnthropicProtocol()],
+    ids=["native", "openai", "anthropic"],
+)
+@pytest.mark.parametrize(
+    "named,hatch",
+    [
+        ({"max_tokens": 100}, {"max_completion_tokens": None}),
+        ({"max_completion_tokens": 200}, {"max_tokens": None}),
+        ({}, {"max_tokens": None, "max_completion_tokens": None}),
+    ],
+    ids=[
+        "named-old-hatch-new-none",
+        "named-new-hatch-old-none",
+        "hatch-both-none",
+    ],
+)
+def test_none_valued_hatch_key_still_conflicts(protocol, named, hatch):
+    # The hatch merges by KEY presence, so a None value still puts the
+    # spelling on the wire; the conflict check must judge by key too.
+    with pytest.raises(ValueError, match="max_completion_tokens"):
+        protocol.build_chat_request(
+            model="qwen-plus",
+            messages=_MESSAGES,
+            extra_parameters=hatch,
+            **named,
+        )
+
+
+def test_anthropic_hatch_max_completion_tokens_maps_onto_wire_max_tokens():
+    # The body always carries a max_tokens (default included), so a
+    # hatch key of the new spelling must map onto it -- otherwise the
+    # default cap silently wins and an unknown key rides along.
+    hatch = {"max_completion_tokens": 200}
+    request = AnthropicProtocol().build_chat_request(
+        model="claude-sonnet-4",
+        messages=_MESSAGES,
+        extra_parameters=hatch,
+    )
+    assert request.body["max_tokens"] == 200
+    assert "max_completion_tokens" not in request.body
+    # Copy-first: the caller's dict is never mutated.
+    assert hatch == {"max_completion_tokens": 200}
+
+
 def test_same_key_hatch_override_still_wins():
     # Hatch-wins precedence for the SAME key is established semantics:
     # only one cap reaches the wire, so it is not a conflict.
@@ -159,6 +205,48 @@ def test_same_key_hatch_override_still_wins():
     params = request.body["parameters"]
     assert params["max_tokens"] == 300
     assert "max_completion_tokens" not in params
+
+
+def test_anthropic_same_key_hatch_override_still_wins():
+    # Hatch-wins for the SAME key on the mapped protocol: the hatch
+    # value must land on the wire max_tokens, not the named one, and
+    # no unknown key may ride along.
+    request = AnthropicProtocol().build_chat_request(
+        model="claude-sonnet-4",
+        messages=_MESSAGES,
+        max_completion_tokens=100,
+        extra_parameters={"max_completion_tokens": 300},
+    )
+    assert request.body["max_tokens"] == 300
+    assert "max_completion_tokens" not in request.body
+
+
+@pytest.mark.parametrize(
+    "protocol,container,key,absent",
+    [
+        (
+            NativeProtocol(),
+            "parameters",
+            "max_completion_tokens",
+            "max_tokens",
+        ),
+        (OpenAIProtocol(), None, "max_completion_tokens", "max_tokens"),
+        (AnthropicProtocol(), None, "max_tokens", "max_completion_tokens"),
+    ],
+    ids=["native", "openai", "anthropic"],
+)
+def test_streaming_keeps_the_completion_cap(protocol, container, key, absent):
+    # Streaming shares the non-streaming builder; the cap must survive
+    # the stream flag on every wire.
+    request = protocol.build_chat_request(
+        model="qwen-plus",
+        messages=_MESSAGES,
+        stream=True,
+        max_completion_tokens=2048,
+    )
+    caps = request.body[container] if container else request.body
+    assert caps[key] == 2048
+    assert absent not in caps
 
 
 # ---------------------------------------------------------------------------

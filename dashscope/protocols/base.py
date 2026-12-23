@@ -57,12 +57,13 @@ def _check_token_limits(
     # spans the parameters escape hatch too: it merges last, so a named
     # arg plus a hatch key of the OTHER spelling would otherwise slip
     # two caps onto the wire. Same-key hatch overrides stay allowed --
-    # only one cap reaches the wire there.
+    # only one cap reaches the wire there. Judge the hatch by KEY
+    # presence, matching the merge semantics: a None value still puts
+    # the spelling on the wire.
     extra = extra_parameters or {}
-    has_old = max_tokens is not None or extra.get("max_tokens") is not None
+    has_old = max_tokens is not None or "max_tokens" in extra
     has_new = (
-        max_completion_tokens is not None
-        or extra.get("max_completion_tokens") is not None
+        max_completion_tokens is not None or "max_completion_tokens" in extra
     )
     if has_old and has_new:
         raise ValueError(
