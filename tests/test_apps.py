@@ -397,6 +397,53 @@ async def test_async_create_stream_text_stream():
     assert texts == ["one", "two"]
 
 
+@pytest.mark.parametrize("read_first", [False, True])
+def test_close_releases_app_stream_response(read_first):
+    response = httpx.Response(
+        200,
+        stream=httpx.ByteStream(_chunks_sse("one", "two").encode()),
+        headers={"content-type": "text/event-stream"},
+    )
+    client = _make_client(lambda request: response)
+    stream = client.apps.completions.create(
+        app_id="app-1",
+        prompt="hi",
+        stream=True,
+    )
+    if read_first:
+        assert next(iter(stream)).text == "one"
+    assert not response.is_closed
+
+    stream.close()
+    assert response.is_closed
+    stream.close()
+    assert list(stream) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read_first", [False, True])
+async def test_aclose_releases_app_stream_response(read_first):
+    response = httpx.Response(
+        200,
+        stream=httpx.ByteStream(_chunks_sse("one", "two").encode()),
+        headers={"content-type": "text/event-stream"},
+    )
+    client = _make_async_client(lambda request: response)
+    stream = await client.apps.completions.create(
+        app_id="app-1",
+        prompt="hi",
+        stream=True,
+    )
+    if read_first:
+        assert (await stream.__aiter__().__anext__()).text == "one"
+    assert not response.is_closed
+
+    await stream.aclose()
+    assert response.is_closed
+    await stream.aclose()
+    assert [chunk async for chunk in stream] == []
+
+
 def test_create_streaming_carries_raw_response_headers():
     # The SSE envelope is a single HTTP response; its headers sit on the
     # stream wrapper (ChatStream parity), not on the chunks.
