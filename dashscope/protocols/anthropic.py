@@ -41,7 +41,11 @@ from typing import (
 )
 
 from dashscope.errors import BadRequestError, DashScopeError, ErrorCode
-from dashscope.protocols.base import ChatProtocol, ChatRequest
+from dashscope.protocols.base import (
+    ChatProtocol,
+    ChatRequest,
+    _check_token_limits,
+)
 from dashscope.types._parse import parse_model
 from dashscope.types.completions import (
     ChatCompletion,
@@ -670,6 +674,7 @@ class AnthropicProtocol(ChatProtocol):
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -688,6 +693,11 @@ class AnthropicProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
+        _check_token_limits(
+            max_tokens,
+            max_completion_tokens,
+            extra_parameters,
+        )
         _reject_unsupported(
             (
                 ("seed", seed),
@@ -705,10 +715,15 @@ class AnthropicProtocol(ChatProtocol):
             ),
         )
         wire_messages, system_blocks = _split_messages(messages)
+        # The wire's max_tokens IS the completion cap, so the canonical
+        # max_completion_tokens maps onto it; max_tokens is the deprecated
+        # spelling of the same limit.
         body: Dict[str, Any] = {
             "model": model,
             "messages": wire_messages,
-            "max_tokens": max_tokens or DEFAULT_MAX_TOKENS,
+            "max_tokens": (
+                max_completion_tokens or max_tokens or DEFAULT_MAX_TOKENS
+            ),
         }
         if system_blocks:
             if any("cache_control" in b for b in system_blocks):
@@ -751,6 +766,15 @@ class AnthropicProtocol(ChatProtocol):
             extra_parameters["tool_choice"] = _translate_tool_choice(
                 extra_parameters["tool_choice"],
             )
+        # The body always carries a wire max_tokens (default included),
+        # so a hatch key of the canonical new spelling must map onto it
+        # too -- otherwise the default cap silently wins and an unknown
+        # key rides along. Conflicts were already rejected above, so at
+        # most one spelling is present here. Copy first: never mutate
+        # the caller's dict.
+        if extra_parameters and "max_completion_tokens" in extra_parameters:
+            extra_parameters = dict(extra_parameters)
+            body["max_tokens"] = extra_parameters.pop("max_completion_tokens")
         # Reject unsupported canonical names even when passed via
         # extra_parameters, so they can never slip through silently.
         _reject_unsupported(

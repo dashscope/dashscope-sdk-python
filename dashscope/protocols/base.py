@@ -47,6 +47,31 @@ class ChatRequest:
     headers: Dict[str, str] = field(default_factory=dict)
 
 
+def _check_token_limits(
+    max_tokens: Optional[int],
+    max_completion_tokens: Optional[int],
+    extra_parameters: Optional[Dict[str, Any]] = None,
+) -> None:
+    # max_tokens is the deprecated spelling of the same cap; accepting
+    # both would put two conflicting limits on one request. The check
+    # spans the parameters escape hatch too: it merges last, so a named
+    # arg plus a hatch key of the OTHER spelling would otherwise slip
+    # two caps onto the wire. Same-key hatch overrides stay allowed --
+    # only one cap reaches the wire there. Judge the hatch by KEY
+    # presence, matching the merge semantics: a None value still puts
+    # the spelling on the wire.
+    extra = extra_parameters or {}
+    has_old = max_tokens is not None or "max_tokens" in extra
+    has_new = (
+        max_completion_tokens is not None or "max_completion_tokens" in extra
+    )
+    if has_old and has_new:
+        raise ValueError(
+            "max_tokens is deprecated and cannot be combined with "
+            "max_completion_tokens; pass max_completion_tokens only",
+        )
+
+
 class ChatProtocol(ABC):
     """Translates canonical chat calls to one wire protocol."""
 
@@ -79,6 +104,7 @@ class ChatProtocol(ABC):
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,

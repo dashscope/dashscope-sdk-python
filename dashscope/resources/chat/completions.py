@@ -140,6 +140,7 @@ def _build_request(
     temperature: Optional[float],
     top_p: Optional[float],
     max_tokens: Optional[int],
+    max_completion_tokens: Optional[int],
     stop: Union[str, List[str], None],
     seed: Optional[int],
     repetition_penalty: Optional[float],
@@ -232,6 +233,7 @@ def _build_request(
         temperature=temperature,
         top_p=top_p,
         max_tokens=max_tokens,
+        max_completion_tokens=max_completion_tokens,
         stop=stop,
         seed=seed,
         repetition_penalty=repetition_penalty,
@@ -937,6 +939,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -976,6 +979,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1015,6 +1019,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1053,6 +1058,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1081,6 +1087,10 @@ class Completions:
     ) -> Union[ChatCompletion, ChatStream, "APIResponse"]:
         """Run one chat completion.
 
+        ``max_tokens`` is deprecated upstream; prefer
+        ``max_completion_tokens`` (the cap on generated tokens, thinking
+        included). Passing both raises ``ValueError``.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -1098,6 +1108,7 @@ class Completions:
             temperature=temperature,
             top_p=top_p,
             max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
             stop=stop,
             seed=seed,
             repetition_penalty=repetition_penalty,
@@ -1154,6 +1165,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1193,6 +1205,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1232,6 +1245,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1270,6 +1284,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1298,6 +1313,10 @@ class AsyncCompletions:
     ) -> Union[ChatCompletion, AsyncChatStream, "APIResponse"]:
         """Run one chat completion.
 
+        ``max_tokens`` is deprecated upstream; prefer
+        ``max_completion_tokens`` (the cap on generated tokens, thinking
+        included). Passing both raises ``ValueError``.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -1319,6 +1338,7 @@ class AsyncCompletions:
             temperature=temperature,
             top_p=top_p,
             max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
             stop=stop,
             seed=seed,
             repetition_penalty=repetition_penalty,
