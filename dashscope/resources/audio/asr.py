@@ -40,6 +40,7 @@ from dashscope.resources._jobs import (
     FAILED,
     AsyncJobs,
     Job,
+    JobList,
     Jobs,
 )
 from dashscope.transport.ws import (
@@ -72,10 +73,22 @@ MODULE = "audio"
 FILE_CHUNK_SIZE = 12800
 
 
-def _input_for(file_urls: List[str]) -> Dict[str, Any]:
+def _input_for(
+    model: str,
+    file_urls: List[str],
+    context: Optional[List[Dict[str, Any]]],
+) -> Dict[str, Any]:
     if not file_urls:
         raise ValueError("file_urls must not be empty")
-    return {"file_urls": list(file_urls)}
+    if model == "qwen3-asr-flash-filetrans":
+        if len(file_urls) != 1:
+            raise ValueError(f"{model} requires exactly one file URL")
+        data: Dict[str, Any] = {"file_url": file_urls[0]}
+    else:
+        data = {"file_urls": list(file_urls)}
+    if context is not None:
+        data["context"] = list(context)
+    return data
 
 
 def _stream_file_frames(
@@ -135,6 +148,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -154,6 +168,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -172,6 +187,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -188,7 +204,7 @@ class TranscriptionJobs:
         """
         return self._jobs.create(
             model=model,
-            input=_input_for(file_urls),
+            input=_input_for(model, file_urls, context),
             parameters={} if parameters is None else parameters,
             resources=_phrase_resources(phrase_id),
             timeout=timeout,
@@ -256,6 +272,158 @@ class TranscriptionJobs:
             timeout=timeout,
             api_key=api_key,
             workspace=workspace,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
+    @overload
+    def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[False] = False,
+    ) -> Job:
+        ...
+
+    @overload
+    def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: bool = False,
+    ) -> Union[Job, "APIResponse"]:
+        """Cancel a PENDING task when the model supports cancellation.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return self._jobs.cancel(
+            task_id,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
+    @overload
+    def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[False] = False,
+    ) -> JobList:
+        ...
+
+    @overload
+    def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[JobList, "APIResponse"]:
+        """List native tasks; pass ``model_name`` to filter for transcription.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return self._jobs.list(
+            start_time=start_time,
+            end_time=end_time,
+            model_name=model_name,
+            api_key_id=api_key_id,
+            region=region,
+            status=status,
+            page_no=page_no,
+            page_size=page_size,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
             extra_headers=extra_headers,
             extra_query=extra_query,
             extra_body=extra_body,
@@ -339,6 +507,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -358,6 +527,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -376,6 +546,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -392,7 +563,7 @@ class AsyncTranscriptionJobs:
         """
         return await self._jobs.create(
             model=model,
-            input=_input_for(file_urls),
+            input=_input_for(model, file_urls, context),
             parameters={} if parameters is None else parameters,
             resources=_phrase_resources(phrase_id),
             timeout=timeout,
@@ -460,6 +631,158 @@ class AsyncTranscriptionJobs:
             timeout=timeout,
             api_key=api_key,
             workspace=workspace,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
+    @overload
+    async def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[False] = False,
+    ) -> Job:
+        ...
+
+    @overload
+    async def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    async def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: bool = False,
+    ) -> Union[Job, "APIResponse"]:
+        """Cancel a PENDING task when the model supports cancellation.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return await self._jobs.cancel(
+            task_id,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
+    @overload
+    async def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[False] = False,
+    ) -> JobList:
+        ...
+
+    @overload
+    async def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    async def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[JobList, "APIResponse"]:
+        """List native tasks; pass ``model_name`` to filter for transcription.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return await self._jobs.list(
+            start_time=start_time,
+            end_time=end_time,
+            model_name=model_name,
+            api_key_id=api_key_id,
+            region=region,
+            status=status,
+            page_no=page_no,
+            page_size=page_size,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
             extra_headers=extra_headers,
             extra_query=extra_query,
             extra_body=extra_body,
@@ -779,6 +1102,7 @@ class Asr:
         model: str = "qwen-audio-3.1-asr-flash-filetrans",
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         submit_timeout: Optional[float] = None,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -800,6 +1124,7 @@ class Asr:
             file_urls=file_urls,
             parameters=parameters,
             phrase_id=phrase_id,
+            context=context,
             timeout=submit_timeout,
             api_key=api_key,
             workspace=workspace,
@@ -928,6 +1253,7 @@ class AsyncAsr:
         model: str = "qwen-audio-3.1-asr-flash-filetrans",
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         submit_timeout: Optional[float] = None,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -949,6 +1275,7 @@ class AsyncAsr:
             file_urls=file_urls,
             parameters=parameters,
             phrase_id=phrase_id,
+            context=context,
             timeout=submit_timeout,
             api_key=api_key,
             workspace=workspace,

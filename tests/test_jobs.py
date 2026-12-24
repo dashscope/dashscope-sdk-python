@@ -1041,3 +1041,170 @@ async def test_asr_transport_errors_are_not_suppressed(
             await client.aclose()
         else:
             client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    "task_id",
+    [
+        None,
+        "",
+        " ",
+        ".",
+        "..",
+        "../files/f",
+        "task/child",
+        "task%2fchild",
+        "task?x=1",
+        "task#fragment",
+        "task\n",
+        "https://other.test/tasks/id",
+    ],
+)
+@pytest.mark.asyncio
+async def test_task_ids_cannot_change_request_path(asynchronous, task_id):
+    def handler(_):
+        pytest.fail("invalid task ID must not reach the transport")
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler)
+    try:
+        for method in (
+            client.images.jobs.fetch,
+            client.videos.jobs.cancel,
+            client.embeddings.jobs.wait,
+        ):
+            with pytest.raises(
+                ValueError,
+                match="task_id must be a non-empty URL-safe identifier",
+            ):
+                result = method(task_id)
+                if asynchronous:
+                    await result
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_client_jobs_is_read_only_and_reuses_list_and_wait(asynchronous):
+    seen = []
+    statuses = iter(["RUNNING", "SUCCEEDED"])
+
+    def handler(req):
+        assert req.method == "GET"
+        assert req.headers["authorization"] == "Bearer sk-test"
+        assert req.headers["x-dashscope-sdk-client"].endswith("/dashscope2")
+        seen.append(req.url.path)
+        if req.url.path.endswith("/tasks"):
+            assert req.url.params["model_name"] == "sample-model"
+            page = int(req.url.params["page_no"])
+            return httpx.Response(
+                200,
+                json={
+                    "total": 2,
+                    "page_no": page,
+                    "page_size": 1,
+                    "data": [{"task_id": f"task-{page}", "status": "FAILED"}],
+                },
+            )
+        assert req.url.path == "/api/v1/tasks/task-1"
+        status = next(statuses, "SUCCEEDED")
+        return httpx.Response(
+            200,
+            json=_job_body(status, video_url="https://assets.test/video.mp4"),
+        )
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler, protocol="openai")
+    try:
+        assert not hasattr(client.jobs, "create")
+        assert not hasattr(client.jobs, "cancel")
+        page = client.jobs.list(model_name="sample-model", page_size=1)
+        if asynchronous:
+            page = await page
+        assert page.tasks[0].status == "FAILED"
+        next_page = (
+            await page.next_page_async() if asynchronous else page.next_page()
+        )
+        assert next_page.tasks[0].task_id == "task-2"
+        result = client.jobs.wait("task-1", poll_interval=0.001)
+        if asynchronous:
+            result = await result
+        assert result.video_url == "https://assets.test/video.mp4"
+        assert result.succeeded
+        raw = client.jobs.fetch("task-1", raw=True)
+        if asynchronous:
+            raw = await raw
+        assert raw.json()["output"]["task_status"] == "SUCCEEDED"
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()
+    assert seen == ["/api/v1/tasks"] * 2 + ["/api/v1/tasks/task-1"] * 3
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("status", [307, 503])
+@pytest.mark.asyncio
+async def test_client_jobs_preserves_http_failure_without_redirect_or_poll(
+    asynchronous,
+    status,
+):
+    paths = []
+
+    def handler(req):
+        paths.append(str(req.url))
+        headers = {
+            "location": "https://other.test/",
+            "x-request-id": "req-failed",
+        }
+        return httpx.Response(
+            status,
+            headers=headers,
+            json={
+                "output": {"task_status": "SUCCEEDED"},
+                "data": [{"task_id": "unexpected"}],
+                "total": 99,
+            },
+        )
+
+    pool_class = httpx.AsyncClient if asynchronous else httpx.Client
+    client_class = AsyncClient if asynchronous else Client
+    pool = pool_class(
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+    )
+    client = client_class(
+        api_key="test",
+        base_url=BASE_URL,
+        http_client=pool,
+        raise_on_error=False,
+        max_retries=0,
+    )
+    try:
+        result = client.jobs.wait("task-1", timeout=0.01)
+        if asynchronous:
+            result = await result
+        assert result.status_code == status and result.is_error
+        assert result.request_id == "req-failed" and not result.succeeded
+        page = client.jobs.list()
+        if asynchronous:
+            page = await page
+        assert page.status_code == status and page.is_error
+        assert not page.tasks and not page.has_next_page()
+    finally:
+        if asynchronous:
+            await client.aclose()
+            await pool.aclose()
+        else:
+            client.close()
+            pool.close()
+    assert paths == [
+        f"{BASE_URL}/tasks/task-1",
+        f"{BASE_URL}/tasks?page_no=1&page_size=10",
+    ]

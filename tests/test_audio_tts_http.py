@@ -1613,3 +1613,87 @@ async def test_http_tts_success_close_and_validation_do_not_log_errors(
             await client.aclose()
         else:
             client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_prompt_audio_generation_contract(asynchronous):
+    calls = []
+    clips = [
+        {"audio_url": "https://cdn.test/ref.wav"},
+        {"audio_data": "data:audio/wav;base64,AAAA"},
+    ]
+
+    def handler(request):
+        assert (
+            request.url.path == "/api/v1/services/audio/tts/SpeechSynthesizer"
+        )
+        assert "X-DashScope-SSE" not in request.headers
+        calls.append(json.loads(request.content))
+        if len(calls) == 2:
+            return httpx.Response(
+                400,
+                json={
+                    "code": "CLIENT_ERROR",
+                    "message": "bad prompt",
+                    "request_id": "req-error",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-audio",
+                "output": {
+                    "audio": {
+                        "url": "https://cdn.test/generated.wav",
+                        "id": "clip",
+                        "expires_at": 12345,
+                        "duration": 1.25,
+                    },
+                },
+                "usage": {"duration": 1},
+            },
+        )
+
+    client = (_make_async_client if asynchronous else _make_client)(handler)
+    generate = client.audio.tts.http.generate
+    result = generate(
+        "@voice1 says hello",
+        references=clips,
+        format="wav",
+        channels=2,
+        sample_rate=48000,
+        extra_input={"seed": 0},
+    )
+    if asynchronous:
+        result = await result
+    assert result.audio_url == "https://cdn.test/generated.wav"
+    assert result.audio_duration == 1.25
+    assert result.audio_id == "clip"
+    assert result.expires_at == 12345
+    assert calls[0] == {
+        "model": "qwen-audio-3.1-tts-next",
+        "input": {
+            "text_prompt": "@voice1 says hello",
+            "references": clips,
+            "format": "wav",
+            "channels": 2,
+            "sample_rate": 48000,
+            "seed": 0,
+        },
+    }
+    with pytest.raises(BadRequestError) as caught:
+        result = generate("hello")
+        if asynchronous:
+            await result
+    assert caught.value.request_id == "req-error"
+    assert calls[1]["input"] == {"text_prompt": "hello"}
+    with pytest.raises(ValueError, match="one audio_url or audio_data"):
+        result = generate("hello", references=[{}])
+        if asynchronous:
+            await result
+    assert len(calls) == 2
+    if asynchronous:
+        await client.aclose()
+    else:
+        client.close()

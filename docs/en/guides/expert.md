@@ -78,9 +78,12 @@ knowledge index. It is pure configuration — editable anytime.
 
 ## Troubleshooting
 
-- **`dashscope` prints an install tip instead of starting** — the `expert`
-  extra is missing (or Python is older than 3.10). Run
-  `pip install -U "dashscope[expert]"` under Python 3.10+.
+- **Python 3.9 refuses to install or launch the assistant** — `expert` and
+  `expert-all`, including their `acli` and `acli-all` aliases, require a
+  Python 3.10+ environment. The base `dashscope` package and regular CLI
+  subcommands still support Python 3.9.
+- **`dashscope` prints an install tip on Python 3.10+** — install the assistant
+  with `python -m pip install -U "dashscope[expert]"` in that environment.
 - **The tip says `dashscope-agenticx` is installed but incompatible** —
   the runtime does not provide the interface this SDK expects. Upgrade
   with `pip install -U "dashscope[expert]"`; if that does not help, report
