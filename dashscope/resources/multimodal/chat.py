@@ -220,6 +220,13 @@ class MultimodalChat:
         ``max_completion_tokens`` (the cap on generated tokens, thinking
         included). Passing both raises ``ValueError``.
 
+        ``extra_body`` is a raw escape hatch: it is deep-merged into the
+        final request body after protocol validation, so a conflict it
+        introduces (say ``max_completion_tokens`` next to a named
+        ``max_tokens``) is not rejected locally -- both fields reach the
+        wire and the server answers with an error. Overrides passed via
+        ``parameters`` stay under the local checks.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -450,6 +457,13 @@ class AsyncMultimodalChat:
         ``max_tokens`` is deprecated upstream; prefer
         ``max_completion_tokens`` (the cap on generated tokens, thinking
         included). Passing both raises ``ValueError``.
+
+        ``extra_body`` is a raw escape hatch: it is deep-merged into the
+        final request body after protocol validation, so a conflict it
+        introduces (say ``max_completion_tokens`` next to a named
+        ``max_tokens``) is not rejected locally -- both fields reach the
+        wire and the server answers with an error. Overrides passed via
+        ``parameters`` stay under the local checks.
 
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and

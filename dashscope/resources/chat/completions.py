@@ -25,7 +25,7 @@ from typing import (
 from typing_extensions import Literal
 
 from dashscope.errors import response_error
-from dashscope.protocols.base import ChatRequest
+from dashscope.protocols.base import ChatRequest, _check_token_limits
 from dashscope.resources._blocking import run_blocking
 from dashscope.resources._oss import (
     OSS_RESOLVE_HEADERS,
@@ -211,6 +211,11 @@ def _build_request(
         and client.protocol.name == "native"
         and (parameters or {}).get("incremental_output") is False
     )
+    # Reject conflicting token caps before any side effect: the upload
+    # below posts local media to OSS, and a request that can never be
+    # sent must not upload anything first. The protocol builders check
+    # again, but only after the upload has already happened.
+    _check_token_limits(max_tokens, max_completion_tokens, parameters)
     # Local paths / file:// URIs in media parts upload to OSS first; only
     # the native protocol resolves oss:// inputs (1.x behavior). The
     # per-call key/workspace win so the upload lands in the same account
@@ -1091,6 +1096,13 @@ class Completions:
         ``max_completion_tokens`` (the cap on generated tokens, thinking
         included). Passing both raises ``ValueError``.
 
+        ``extra_body`` is a raw escape hatch: it is deep-merged into the
+        final request body after protocol validation, so a conflict it
+        introduces (say ``max_completion_tokens`` next to a named
+        ``max_tokens``) is not rejected locally -- both fields reach the
+        wire and the server answers with an error. Overrides passed via
+        ``parameters`` stay under the local checks.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -1316,6 +1328,13 @@ class AsyncCompletions:
         ``max_tokens`` is deprecated upstream; prefer
         ``max_completion_tokens`` (the cap on generated tokens, thinking
         included). Passing both raises ``ValueError``.
+
+        ``extra_body`` is a raw escape hatch: it is deep-merged into the
+        final request body after protocol validation, so a conflict it
+        introduces (say ``max_completion_tokens`` next to a named
+        ``max_tokens``) is not rejected locally -- both fields reach the
+        wire and the server answers with an error. Overrides passed via
+        ``parameters`` stay under the local checks.
 
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and

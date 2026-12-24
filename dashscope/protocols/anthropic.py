@@ -363,6 +363,35 @@ def _reject_unsupported(candidates: Tuple[Tuple[str, Any], ...]) -> None:
     )
 
 
+def _resolve_max_tokens_cap(
+    max_tokens: Optional[int],
+    max_completion_tokens: Optional[int],
+    extra_parameters: Optional[Dict[str, Any]],
+) -> Tuple[int, Optional[Dict[str, Any]]]:
+    # Both canonical spellings map to the required wire max_tokens.
+    # Resolve same-key overrides before validating the effective cap;
+    # None must not overwrite a named cap or the default. Copy first
+    # and consume both spellings so body.update cannot bypass this.
+    cap = (
+        max_completion_tokens
+        if max_completion_tokens is not None
+        else max_tokens
+    )
+    if extra_parameters:
+        extra_parameters = dict(extra_parameters)
+        for spelling in ("max_tokens", "max_completion_tokens"):
+            hatch_cap = extra_parameters.pop(spelling, None)
+            if hatch_cap is not None:
+                cap = hatch_cap
+    if cap is None:
+        cap = DEFAULT_MAX_TOKENS
+    if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
+        raise ValueError(
+            "max_tokens/max_completion_tokens must be a positive integer",
+        )
+    return cap, extra_parameters
+
+
 def _apply_extra_parameters(
     body: Dict[str, Any],
     strict: bool,
@@ -714,16 +743,16 @@ class AnthropicProtocol(ChatProtocol):
                 ("parallel_tool_calls", parallel_tool_calls),
             ),
         )
+        cap, extra_parameters = _resolve_max_tokens_cap(
+            max_tokens,
+            max_completion_tokens,
+            extra_parameters,
+        )
         wire_messages, system_blocks = _split_messages(messages)
-        # The wire's max_tokens IS the completion cap, so the canonical
-        # max_completion_tokens maps onto it; max_tokens is the deprecated
-        # spelling of the same limit.
         body: Dict[str, Any] = {
             "model": model,
             "messages": wire_messages,
-            "max_tokens": (
-                max_completion_tokens or max_tokens or DEFAULT_MAX_TOKENS
-            ),
+            "max_tokens": cap,
         }
         if system_blocks:
             if any("cache_control" in b for b in system_blocks):
@@ -766,15 +795,6 @@ class AnthropicProtocol(ChatProtocol):
             extra_parameters["tool_choice"] = _translate_tool_choice(
                 extra_parameters["tool_choice"],
             )
-        # The body always carries a wire max_tokens (default included),
-        # so a hatch key of the canonical new spelling must map onto it
-        # too -- otherwise the default cap silently wins and an unknown
-        # key rides along. Conflicts were already rejected above, so at
-        # most one spelling is present here. Copy first: never mutate
-        # the caller's dict.
-        if extra_parameters and "max_completion_tokens" in extra_parameters:
-            extra_parameters = dict(extra_parameters)
-            body["max_tokens"] = extra_parameters.pop("max_completion_tokens")
         # Reject unsupported canonical names even when passed via
         # extra_parameters, so they can never slip through silently.
         _reject_unsupported(
