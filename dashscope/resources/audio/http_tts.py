@@ -21,7 +21,7 @@ import json
 from typing import (
     TYPE_CHECKING,
     Any,
-    AsyncIterator,
+    AsyncGenerator,
     Dict,
     Generator,
     Iterator,
@@ -456,7 +456,7 @@ class AsyncHttpSynthesisStream:
 
     def __init__(
         self,
-        inner: AsyncIterator[HttpSynthesisChunk],
+        inner: AsyncGenerator[HttpSynthesisChunk, None],
         response,
     ) -> None:
         self._inner = inner
@@ -470,7 +470,12 @@ class AsyncHttpSynthesisStream:
         return dict(self._response.headers)
 
     async def aclose(self) -> None:
-        await self._response.aclose()
+        try:
+            # The iterator can still hold decoded lines from the last read.
+            await self._inner.aclose()
+        finally:
+            # An unstarted generator never enters the response cleanup block.
+            await self._response.aclose()
 
 
 class AsyncHttpTts:
