@@ -1177,6 +1177,30 @@ class _AsyncTrackedStream(httpx.AsyncByteStream):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("read_first", [False, True])
+async def test_async_http_stream_close_stops_buffered_audio(read_first):
+    # Both events arrive in a single HTTP read.
+    data = _frame({"output": {"audio": {"data": _b64(b"first")}}}) + _frame(
+        {"output": {"audio": {"data": _b64(b"second")}}},
+    )
+    wire = _AsyncTrackedStream(data)
+    response = httpx.Response(200, stream=wire)
+    client = _make_async_client(lambda request: response)
+    try:
+        stream = await client.audio.tts.http.stream("text", **_TTS_ARGS)
+        iterator = stream.__aiter__()
+        if read_first:
+            assert (await iterator.__anext__()).audio == b"first"
+        await stream.aclose()
+        await stream.aclose()
+        assert wire.closed and response.is_closed
+        with pytest.raises(StopAsyncIteration):
+            await iterator.__anext__()
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("async_mode", [False, True])
 @pytest.mark.parametrize(
     "fault",
