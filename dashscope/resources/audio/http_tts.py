@@ -459,17 +459,30 @@ class AsyncHttpSynthesisStream:
         inner: AsyncIterator[HttpSynthesisChunk],
         response,
     ) -> None:
-        self._inner = inner
+        self._inner: Optional[AsyncIterator[HttpSynthesisChunk]] = inner
         self._response = response
 
-    def __aiter__(self):
-        return self._inner
+    def __aiter__(self) -> AsyncHttpSynthesisStream:
+        return self
+
+    async def __anext__(self) -> HttpSynthesisChunk:
+        inner = self._inner
+        if inner is None:
+            raise StopAsyncIteration
+
+        chunk = await inner.__anext__()
+        # An in-flight read can still yield after the HTTP response closes.
+        if self._inner is None:
+            raise StopAsyncIteration
+        return chunk
 
     @property
     def headers(self) -> Dict[str, str]:
         return dict(self._response.headers)
 
     async def aclose(self) -> None:
+        """Close the HTTP response and stop delivering audio chunks."""
+        self._inner = None
         await self._response.aclose()
 
 

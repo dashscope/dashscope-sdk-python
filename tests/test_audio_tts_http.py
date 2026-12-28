@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -1174,6 +1175,109 @@ class _AsyncTrackedStream(httpx.AsyncByteStream):
 
     async def aclose(self):
         self.closed = True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("read_first", [False, True], ids=["unstarted", "buffered"])
+async def test_async_http_tts_close_stops_iteration(read_first, caplog):
+    caplog.set_level(logging.ERROR, logger=_HTTP_TTS_LOGGER)
+    data = b"".join(
+        _frame({"output": {"audio": {"data": _b64(chunk)}}})
+        for chunk in (b"first", b"second")
+    )
+    wire = _AsyncTrackedStream(data)
+    response = httpx.Response(
+        200,
+        stream=wire,
+        headers={"content-type": "text/event-stream"},
+    )
+    async with _make_async_client(lambda request: response) as client:
+        stream = await client.audio.tts.http.stream("你好", **_TTS_ARGS)
+        iterator = stream.__aiter__()
+        if read_first:
+            assert (await iterator.__anext__()).audio == b"first"
+
+        await stream.aclose()
+        await stream.aclose()
+
+        assert response.is_closed
+        assert wire.closed
+        with pytest.raises(StopAsyncIteration):
+            await iterator.__anext__()
+        assert not _http_tts_errors(caplog)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("has_aclose", [False, True], ids=["plain", "closable"])
+async def test_async_http_tts_close_accepts_plain_async_iterator(has_aclose):
+    from dashscope.resources.audio.http_tts import (
+        AsyncHttpSynthesisStream,
+        HttpSynthesisChunk,
+    )
+
+    class AudioIterator:
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            return HttpSynthesisChunk(audio=b"audio")
+
+    class ClosableAudioIterator(AudioIterator):
+        async def aclose(self):
+            pytest.fail("The caller owns the iterator's cleanup")
+
+    inner = ClosableAudioIterator() if has_aclose else AudioIterator()
+    wire = _AsyncTrackedStream()
+    response = httpx.Response(200, stream=wire)
+    stream = AsyncHttpSynthesisStream(inner, response)
+    iterator = stream.__aiter__()
+    assert (await iterator.__anext__()).audio == b"audio"
+
+    await stream.aclose()
+
+    assert wire.closed
+    with pytest.raises(StopAsyncIteration):
+        await iterator.__anext__()
+
+
+@pytest.mark.asyncio
+async def test_async_http_tts_close_from_another_task_during_read():
+    reading = asyncio.Event()
+    deliver = asyncio.Event()
+
+    class PendingStream(_AsyncTrackedStream):
+        async def __aiter__(self):
+            reading.set()
+            await deliver.wait()
+            # A read already in flight may still return data after close.
+            yield _frame({"output": {"audio": {"data": _b64(b"late")}}})
+
+    wire = PendingStream()
+    response = httpx.Response(
+        200,
+        stream=wire,
+        headers={"content-type": "text/event-stream"},
+    )
+    async with _make_async_client(lambda request: response) as client:
+        stream = await client.audio.tts.http.stream("你好", **_TTS_ARGS)
+        iterator = stream.__aiter__()
+        reader = asyncio.create_task(iterator.__anext__())
+        try:
+            await asyncio.wait_for(reading.wait(), timeout=2)
+            await asyncio.wait_for(stream.aclose(), timeout=2)
+
+            assert not reader.done()
+            assert response.is_closed
+            assert wire.closed
+            deliver.set()
+            with pytest.raises(StopAsyncIteration):
+                await asyncio.wait_for(reader, timeout=2)
+            with pytest.raises(StopAsyncIteration):
+                await iterator.__anext__()
+        finally:
+            if not reader.done():
+                reader.cancel()
+            await asyncio.gather(reader, return_exceptions=True)
 
 
 @pytest.mark.asyncio
