@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Mapping, Optional, Sequence, Union
 
+from dashscope.applications.agentstudio.constants import DeliveryMode
 from dashscope.applications.agentstudio.types.models import (
     BaseModel,
     ModelConfig,
@@ -551,10 +552,13 @@ class SessionListParams(BaseModel):
 class SessionEventSendParams(BaseModel):
     """Request body for ``POST /sessions/{id}/events``.
 
-    The ``input`` array must contain at least one event.
+    The ``input`` array must contain at least one event. ``delivery`` is
+    optional and controls how a message sent while a turn is running is
+    delivered: ``next_turn`` (default) queues it, ``steer`` injects it into
+    the current running turn.
     """
 
-    _fields = ("input",)
+    _fields = ("input", "delivery")
 
     def __init__(  # pylint: disable=useless-parent-delegation
         self,
@@ -562,9 +566,18 @@ class SessionEventSendParams(BaseModel):
         input: Sequence[  # pylint: disable=redefined-builtin
             Mapping[str, Any]
         ],
+        delivery: Optional[DeliveryMode] = None,
     ) -> None:
+        if delivery is not None and delivery not in (
+            DeliveryMode.NEXT_TURN,
+            DeliveryMode.STEER,
+        ):
+            raise ValueError("delivery must be 'next_turn' or 'steer'")
         super().__init__(
             input=[dict(e) for e in input],
+            delivery=DeliveryMode(delivery).value
+            if delivery is not None
+            else None,
         )
 
 
@@ -615,6 +628,27 @@ class SessionEventListParams(BaseModel):
         kwargs["order"] = order
         kwargs["page"] = page
         super().__init__(**kwargs)
+
+
+class InboxPatchParams(BaseModel):
+    """POST body for editing a pending inbox message."""
+
+    _fields = ("content", "expected_version")
+
+    def __init__(  # pylint: disable=useless-parent-delegation
+        self,
+        *,
+        content: Optional[Sequence[Mapping[str, Any]]] = None,
+        expected_version: Optional[int] = None,
+    ) -> None:
+        super().__init__(
+            content=(
+                [dict(block) for block in content]
+                if content is not None
+                else None
+            ),
+            expected_version=expected_version,
+        )
 
 
 # ===========================================================================

@@ -23,6 +23,8 @@ from pydantic import (
 import yaml
 
 # Local Application
+from dashscope.transport._options import deep_merge
+
 from .constants import (
     FC_DELETE_API,
     FC_LOAD_API,
@@ -296,7 +298,18 @@ class Models(BaseModel):
             check_file(file_path)
             with open(file_path, "r", encoding="utf-8") as f:
                 d = yaml.load(f.read(), Loader=yaml.SafeLoader)
-                d.update(kwargs)
+            # Replacing a LoRA block drops its type and a teacher then selects
+            # full OPD. Keep replacement semantics for explicit mode changes.
+            training = d.get("training")
+            override = kwargs.get("training")
+            if (
+                isinstance(training, dict)
+                and training.get("type") == TrainingType.PG_OPD_LORA
+                and isinstance(override, dict)
+                and override.get("type", training["type"]) == training["type"]
+            ):
+                kwargs["training"] = deep_merge(training, override)
+            d.update(kwargs)
             logger.info(f"Loaded from YAML: {file_path}")
         except Exception as e:
             raise IOErrorWithCode(

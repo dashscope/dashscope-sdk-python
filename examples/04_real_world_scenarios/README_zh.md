@@ -153,7 +153,7 @@ MEETING_HARNESS_LIVE=1 python examples/04_real_world_scenarios/realtime_audio_me
 
 ## 案例：决策模型工单分诊 harness
 
-`ticket_triage_harness.py` 把决策模型（`decision-model-preview`）变成工单系统的前台：每张进线工单只做一次决策 round——归哪个团队（`choice`）、要不要呼叫值班工程师（`noul`）、有多严重（`score`）——再由本地策略引擎把返回的概率分布变成路由动作。它默认离线运行：mock 缝在"一方法决策后端"上，`MockDecisionBackend` 提供脚本化答案（一张低于置信度下限的模糊工单，外加一次注入的后端故障），而被测的策略、降级和账本逻辑就是原封不动的生产代码。
+`ticket_triage_harness.py` 把决策模型（`decision-model`）变成工单系统的前台：每张进线工单只做一次决策 round——归哪个团队（`choice`）、要不要呼叫值班工程师（`noul`）、有多严重（`score`）——再由本地策略引擎把返回的概率分布变成路由动作。它默认离线运行：mock 缝在"一方法决策后端"上，`MockDecisionBackend` 提供脚本化答案（一张低于置信度下限的模糊工单，外加一次注入的后端故障），而被测的策略、降级和账本逻辑就是原封不动的生产代码。
 
 ### 四个生产维度
 

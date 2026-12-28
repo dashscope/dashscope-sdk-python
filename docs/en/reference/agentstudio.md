@@ -58,6 +58,37 @@ used the same way through `AsyncClient`.
 
 ::: dashscope.applications.agentstudio.resources.session_events.AsyncSessionEvents
 
+## Session Inbox
+
+Messages submitted while a turn is running wait as `next_turn` by default.
+Use `client.sessions.inbox.list(session_id)` to read pending items plus the
+terminal `steered` projection. Steering a waiting message guides it into the
+currently running turn — it does not introduce a new turn or interrupt
+model/tool execution.
+
+To steer at send time instead of queue-then-steer, pass
+`delivery=DeliveryMode.STEER` to `client.sessions.events.send(...)`; the
+default `next_turn` (or simply omitting `delivery`) queues the message.
+
+```python
+inbox = client.sessions.inbox.list(session_id)
+if inbox.items:
+    result = client.sessions.inbox.steer(
+        session_id,
+        inbox.items[0].event_id,
+    )
+```
+
+Use `edit(..., expected_version=...)` for optimistic-concurrency edits and
+`cancel(...)` to withdraw a pending item. Async clients expose the same
+methods on `client.sessions.inbox`.
+
+::: dashscope.applications.agentstudio.resources.session_inbox.SessionInbox
+::: dashscope.applications.agentstudio.resources.session_inbox.AsyncSessionInbox
+::: dashscope.applications.agentstudio.InboxList
+::: dashscope.applications.agentstudio.InboxItem
+::: dashscope.applications.agentstudio.InboxPatchResult
+
 ::: dashscope.applications.agentstudio.resources.session_threads.SessionThreads
 
 ::: dashscope.applications.agentstudio.resources.session_threads.AsyncSessionThreads
@@ -79,8 +110,58 @@ publish automatically; execution is initiated by Agent Workflow tools.
 
 Configure inline creation with `multiagent.workflows` and fixed-version
 reuse with `multiagent.reuse_workflows` on Agent creation or update.
-Send all nested configuration you want to retain when updating an Agent;
-new Sessions must use the returned Agent version.
+When updating an Agent with `multiagent`, send all `agents`, `workflows`,
+and `reuse_workflows` fields you want to retain; new Sessions must use the
+returned Agent version.
+
+For `multiagent.advisor`, updates follow three-state semantics:
+
+1. Omit `advisor` to preserve the existing Advisor configuration.
+2. Pass `AdvisorConfig.enabled("<model_id>")` to enable or replace it.
+3. Explicitly pass `advisor=None` (or assign `agent.multiagent.advisor = None`)
+   to clear it.
+
+```python
+from dashscope.applications.agentstudio import AdvisorConfig
+from dashscope.applications.agentstudio.types import MultiAgentConfig
+
+# Retain existing agents/workflows/reuse_workflows from the current Agent.
+# Note: passing agents=[] clears the existing sub-agent roster (use it only
+# for Advisor-only agents).
+existing = agent.multiagent
+base = {
+    "agents": existing.agents if existing else [],
+    "workflows": existing.workflows if existing else None,
+    "reuse_workflows": existing.reuse_workflows if existing else None,
+}
+
+# 1) Preserve existing advisor while updating other multiagent fields
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base),
+)
+
+# 2) Enable or replace advisor
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(
+        **base,
+        advisor=AdvisorConfig.enabled("qwen3.8-max"),
+    ),
+)
+
+# 3) Explicitly clear advisor (or mutate existing.advisor = None)
+client.agents.update(
+    agent.id,
+    version=agent.version,
+    name=agent.name,
+    multiagent=MultiAgentConfig(**base, advisor=None),
+)
+```
 
 Workflow updates preserve omitted fields. Pass `description=None` to clear
 the description or `input_schema=None` (or `{}`) to clear input constraints.

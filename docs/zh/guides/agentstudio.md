@@ -21,6 +21,9 @@ description: "创建托管智能体、运行会话、消费事件、管理沙箱
 - 沙箱生命周期：`templates.create(TemplateCreateRequest(...))` → `templates.wait_ready(...)` → `sandboxes.create(SandboxCreateRequest(template_id=...))` → `instance.connect(...)`。结束后释放实例并删除模板。
 - Harness Agent：`accepted = agents.launch_async(LaunchRequest(image=..., model_config=ModelConfig(...)))` 使用独立的模型凭据（`base_url`、`api_key`），不会复用平台 Key。
   在 `try` 中先用 `agent = accepted.wait()` 等待实例就绪，再用 `agent.default_session.submit(...).wait()` 跑一轮对话；在 `finally` 中调用 `agents.release(accepted.instance_id).wait()`，确认实例已释放。
+- 复用已有的 Harness 沙箱时，用控制台中运行的 DeepSeek Harness 或 OpenClaw 沙箱 ID 替换示例中的 `sbx-...`。
+  调用 `agent = agents.launch(LaunchRequest(sandbox_id="sbx-..."))` 后即可用 `agent.default_session` 对话。平台根据沙箱模板识别 Harness。
+  **释放 Agent 会同时释放原沙箱。** 如需保留实例，请勿调用 `agent.release()` 或 `agents.release(agent.id)`。
 - 原生 Web UI：`sandboxes.open_web_ui(image, WebUiOptions(...))` 返回 `preview_url`。`preview.close()` 只释放自己新建的资源，复用的实例和模板会保留。
 
 | 下一步 | 示例 |

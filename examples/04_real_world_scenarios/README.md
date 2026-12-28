@@ -153,7 +153,7 @@ The offline demo runs 4 rooms concurrently, reports `completed` / `degraded` sep
 
 ## Case: decision-model ticket triage harness
 
-`ticket_triage_harness.py` turns the decision model (`decision-model-preview`) into the front door of a ticket system: every incoming ticket gets ONE decision round — which team owns it (`choice`), whether to page the on-call engineer (`noul`), how severe it is (`score`) — and a local policy engine turns the returned probability distributions into routing actions. It runs offline by default: the mock seam is the one-method decision backend, so `MockDecisionBackend` serves scripted answers (a vague ticket that falls below the confidence floor, plus an injected backend outage) while the policy, degradation and ledger logic under test is the production code, unchanged.
+`ticket_triage_harness.py` turns the decision model (`decision-model`) into the front door of a ticket system: every incoming ticket gets ONE decision round — which team owns it (`choice`), whether to page the on-call engineer (`noul`), how severe it is (`score`) — and a local policy engine turns the returned probability distributions into routing actions. It runs offline by default: the mock seam is the one-method decision backend, so `MockDecisionBackend` serves scripted answers (a vague ticket that falls below the confidence floor, plus an injected backend outage) while the policy, degradation and ledger logic under test is the production code, unchanged.
 
 ### The four production dimensions
 

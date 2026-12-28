@@ -18,6 +18,10 @@ from dashscope.applications.agentstudio.resources.session_events import (
     SessionEvents,
     AsyncSessionEvents,
 )
+from dashscope.applications.agentstudio.resources.session_inbox import (
+    AsyncSessionInbox,
+    SessionInbox,
+)
 from dashscope.applications.agentstudio.resources.session_resources import (
     SessionResources,
     AsyncSessionResources,
@@ -47,6 +51,7 @@ class Sessions:
     def __init__(self, client) -> None:
         self._client = client
         self.events = SessionEvents(client)
+        self.inbox = SessionInbox(client)
         self.resources = SessionResources(client)
         self.threads = SessionThreads(client)
 
@@ -205,6 +210,7 @@ class AsyncSessions:
     def __init__(self, client) -> None:
         self._client = client
         self.events = AsyncSessionEvents(client)
+        self.inbox = AsyncSessionInbox(client)
         self.resources = AsyncSessionResources(client)
         self.threads = AsyncSessionThreads(client)
 

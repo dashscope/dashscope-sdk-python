@@ -177,11 +177,11 @@ probability distributions without generating text. See
 
 ```python
 from dashscope import Client
-from dashscope.resources.decision import ChoiceQuestion, NoulQuestion
+from dashscope.resources.decision import DECISION_MODEL, ChoiceQuestion, NoulQuestion
 
 with Client() as client:
     resp = client.decision.create(
-        model="decision-model-preview",
+        model=DECISION_MODEL,
         state={"ticket_id": "T-1001", "content": "I was charged twice"},
         questions={
             "department": ChoiceQuestion(

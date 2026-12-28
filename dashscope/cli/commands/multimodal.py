@@ -131,7 +131,16 @@ def build_app() -> typer.Typer:
         temperature: Optional[float] = typer.Option(None, "--temperature"),
         top_p: Optional[float] = typer.Option(None, "--top-p"),
         top_k: Optional[int] = typer.Option(None, "--top-k"),
-        max_tokens: Optional[int] = typer.Option(None, "--max-tokens"),
+        max_tokens: Optional[int] = typer.Option(
+            None,
+            "--max-tokens",
+            help="Deprecated; use --max-completion-tokens instead.",
+        ),
+        max_completion_tokens: Optional[int] = typer.Option(
+            None,
+            "--max-completion-tokens",
+            help="Cap on generated tokens (thinking included).",
+        ),
         stop: Optional[List[str]] = typer.Option(
             None,
             "--stop",
@@ -170,6 +179,7 @@ def build_app() -> typer.Typer:
             "top_p": top_p,
             "top_k": top_k,
             "max_tokens": max_tokens,
+            "max_completion_tokens": max_completion_tokens,
             "stop": list(stop) if stop else None,
             "seed": seed,
             "enable_thinking": enable_thinking,

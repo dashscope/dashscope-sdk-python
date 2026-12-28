@@ -18,6 +18,10 @@ WebSocket sessions and Qwen Live, plus voice/vocabulary customization.
 
 ::: dashscope.resources.audio.tts.SynthesisSession
 
+::: dashscope.resources.audio.tts.SynthesisResult
+
+::: dashscope.resources.audio.tts.SynthesisStream
+
 ::: dashscope.resources.audio.http_tts.HttpTts
 
 ::: dashscope.resources.audio.http_tts.AsyncHttpTts

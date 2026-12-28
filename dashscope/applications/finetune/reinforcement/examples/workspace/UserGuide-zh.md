@@ -345,6 +345,7 @@ functions:
   # ...
 
 training:
+  # 全参蒸馏用 pg_opd，LoRA 蒸馏用 pg_opd_lora，两者都需要 teacher_model。
   type: pg_opd
 ```
 

@@ -20,7 +20,7 @@ import dashscope
 # Authentication: the client reads the API key from the
 # DASHSCOPE_API_KEY environment variable by default; you can also
 # pass it explicitly via dashscope.Client(api_key="sk-xxx").
-MODEL = os.environ.get("DASHSCOPE_MODEL", "decision-model-preview")
+MODEL = os.environ.get("DASHSCOPE_MODEL", "decision-model")
 
 # The business state under decision: free text, a dialogue, or a
 # structured object like this support ticket.

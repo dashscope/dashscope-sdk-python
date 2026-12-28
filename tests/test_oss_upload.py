@@ -400,6 +400,24 @@ def test_check_and_upload_local_uploads_a_file_uri(tmp_path, monkeypatch):
     assert calls[0].headers.get("Authorization") == "Bearer sk-override"
 
 
+def test_file_uri_upload_keeps_literal_plus_in_filename(tmp_path, monkeypatch):
+    seen = _capture_oss(monkeypatch)
+    client, _ = _policy_client()
+    (tmp_path / "a+b.png").write_bytes(b"plus-file-content")
+    (tmp_path / "a b.png").write_bytes(b"space-file-content")
+
+    _, url, _ = _oss_upload.check_and_upload_local(
+        client,
+        "qwen-vl-max",
+        tmp_path.as_uri() + "/a+b.png",
+    )
+
+    assert url == f"oss://{_CERT['upload_dir']}/a+b.png"
+    assert seen["file_name"] == "a+b.png"
+    assert "plus-file-content" in seen["body"]
+    assert "space-file-content" not in seen["body"]
+
+
 def test_check_and_upload_local_uploads_a_bare_path(tmp_path, monkeypatch):
     _capture_oss(monkeypatch)
     client, _ = _policy_client()
@@ -442,6 +460,8 @@ def test_missing_file_uri_raises_value_error(tmp_path):
     "uri,expected",
     [
         ("file:///tmp/a%20b.png", "/tmp/a b.png"),
+        ("file:///tmp/C++%20notes%23%2B.png", "/tmp/C++ notes#+.png"),
+        ("file://images/a+b.png", "images/a+b.png"),
         ("file://localhost/tmp/a.png", "localhost/tmp/a.png"),
         ("file:///C:/Users/me/a.png", "C:/Users/me/a.png"),
     ],

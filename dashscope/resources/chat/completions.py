@@ -8,7 +8,7 @@ carrying media parts route to the multimodal endpoint on their own.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -25,7 +25,7 @@ from typing import (
 from typing_extensions import Literal
 
 from dashscope.errors import response_error
-from dashscope.protocols.base import ChatRequest
+from dashscope.protocols.base import ChatRequest, _check_token_limits
 from dashscope.resources._blocking import run_blocking
 from dashscope.resources._oss import (
     OSS_RESOLVE_HEADERS,
@@ -144,6 +144,7 @@ def _build_request(
     temperature: Optional[float],
     top_p: Optional[float],
     max_tokens: Optional[int],
+    max_completion_tokens: Optional[int],
     stop: Union[str, List[str], None],
     seed: Optional[int],
     repetition_penalty: Optional[float],
@@ -211,6 +212,11 @@ def _build_request(
         and client.protocol.name == "native"
         and (parameters or {}).get("incremental_output") is False
     )
+    # Reject conflicting token caps before any side effect: the upload
+    # below posts local media to OSS, and a request that can never be
+    # sent must not upload anything first. The protocol builders check
+    # again, but only after the upload has already happened.
+    _check_token_limits(max_tokens, max_completion_tokens, parameters)
     # Local paths / file:// URIs in media parts upload to OSS first; only
     # the native protocol resolves oss:// inputs (1.x behavior). The
     # per-call key/workspace win so the upload lands in the same account
@@ -233,6 +239,7 @@ def _build_request(
         temperature=temperature,
         top_p=top_p,
         max_tokens=max_tokens,
+        max_completion_tokens=max_completion_tokens,
         stop=stop,
         seed=seed,
         repetition_penalty=repetition_penalty,
@@ -332,8 +339,11 @@ class ChatStream:
 
     def get_final_message(self) -> ChatCompletion:
         if self.cumulative:
+            state = _CumulativeState()
+            for chunk in self:
+                state.add(chunk)
             final = _final_from_cumulative(
-                list(self),
+                state,
                 strict_validation=self._strict_validation,
                 response=self._response,
             )
@@ -417,14 +427,17 @@ class AsyncChatStream:
         return self._merge or self._server_cumulative
 
     async def get_final_message(self) -> ChatCompletion:
-        chunks = [chunk async for chunk in self]
         if self.cumulative:
+            state = _CumulativeState()
+            async for chunk in self:
+                state.add(chunk)
             final = _final_from_cumulative(
-                chunks,
+                state,
                 strict_validation=self._strict_validation,
                 response=self._response,
             )
         else:
+            chunks = [chunk async for chunk in self]
             final = _aggregate(chunks)
         final.headers = self.headers
         return final
@@ -593,8 +606,31 @@ def _accumulate_chunks(
         yield _cumulative_chunk(acc, chunk)
 
 
+@dataclass
+class _CumulativeState:
+    """Keep the latest snapshot per choice, not every growing prefix."""
+
+    last_by_index: Dict[int, StreamChoice] = field(default_factory=dict)
+    request_id: Optional[str] = None
+    model: Optional[str] = None
+    usage: Optional[Usage] = None
+    search_info: Optional[SearchInfo] = None
+    seen: bool = False
+
+    def add(self, chunk: ChatCompletionChunk) -> None:
+        self.seen = True
+        self.request_id = chunk.request_id or self.request_id
+        self.model = chunk.model or self.model
+        if chunk.usage is not None:
+            self.usage = chunk.usage
+        if chunk.search_info is not None:
+            self.search_info = chunk.search_info
+        for choice in chunk.choices:
+            self.last_by_index[choice.index] = choice
+
+
 def _final_from_cumulative(
-    chunks: List[ChatCompletionChunk],
+    state: _CumulativeState,
     *,
     strict_validation: bool = False,
     response: Optional[httpx.Response] = None,
@@ -606,24 +642,10 @@ def _final_from_cumulative(
     ``n > 1`` each choice's finish frame arrives separately, so the final
     message cannot be read off the last chunk alone.
     """
-    if not chunks:
+    if not state.seen:
         return ChatCompletion()
-    request_id = model = None
-    usage: Optional[Usage] = None
-    search_info: Optional[SearchInfo] = None
-    last_by_index: Dict[int, StreamChoice] = {}
-    for chunk in chunks:
-        request_id = chunk.request_id or request_id
-        model = chunk.model or model
-        if chunk.usage is not None:
-            usage = chunk.usage
-        if chunk.search_info is not None:
-            search_info = chunk.search_info
-        for choice in chunk.choices:
-            last_by_index[choice.index] = choice
     choices = []
-    for index in sorted(last_by_index):
-        choice = last_by_index[index]
+    for index, choice in sorted(state.last_by_index.items()):
         message = ChatCompletionMessage(
             role=choice.delta.role or "assistant",
             content=choice.delta.content,
@@ -651,11 +673,11 @@ def _final_from_cumulative(
             ),
         )
     return ChatCompletion(
-        request_id=request_id,
-        model=model,
+        request_id=state.request_id,
+        model=state.model,
         choices=choices,
-        usage=usage,
-        search_info=search_info,
+        usage=state.usage,
+        search_info=state.search_info,
     )
 
 
@@ -938,6 +960,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -977,6 +1000,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1016,6 +1040,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1054,6 +1079,7 @@ class Completions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1082,6 +1108,17 @@ class Completions:
     ) -> Union[ChatCompletion, ChatStream, "APIResponse"]:
         """Run one chat completion.
 
+        ``max_tokens`` is deprecated upstream; prefer
+        ``max_completion_tokens`` (the cap on generated tokens, thinking
+        included). Passing both raises ``ValueError``.
+
+        ``extra_body`` is a raw escape hatch: it is deep-merged into the
+        final request body after protocol validation, so a conflict it
+        introduces (say ``max_completion_tokens`` next to a named
+        ``max_tokens``) is not rejected locally -- both fields reach the
+        wire and the server decides how to handle the conflict. Overrides
+        passed via ``parameters`` stay under the local checks.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -1099,6 +1136,7 @@ class Completions:
             temperature=temperature,
             top_p=top_p,
             max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
             stop=stop,
             seed=seed,
             repetition_penalty=repetition_penalty,
@@ -1155,6 +1193,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1194,6 +1233,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1233,6 +1273,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1271,6 +1312,7 @@ class AsyncCompletions:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -1299,6 +1341,17 @@ class AsyncCompletions:
     ) -> Union[ChatCompletion, AsyncChatStream, "APIResponse"]:
         """Run one chat completion.
 
+        ``max_tokens`` is deprecated upstream; prefer
+        ``max_completion_tokens`` (the cap on generated tokens, thinking
+        included). Passing both raises ``ValueError``.
+
+        ``extra_body`` is a raw escape hatch: it is deep-merged into the
+        final request body after protocol validation, so a conflict it
+        introduces (say ``max_completion_tokens`` next to a named
+        ``max_tokens``) is not rejected locally -- both fields reach the
+        wire and the server decides how to handle the conflict. Overrides
+        passed via ``parameters`` stay under the local checks.
+
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It is only
@@ -1320,6 +1373,7 @@ class AsyncCompletions:
             temperature=temperature,
             top_p=top_p,
             max_tokens=max_tokens,
+            max_completion_tokens=max_completion_tokens,
             stop=stop,
             seed=seed,
             repetition_penalty=repetition_penalty,

@@ -54,6 +54,7 @@ paths:
               parameters.temperature: temperature
               parameters.top_p: top_p
               parameters.max_tokens: max_tokens
+              parameters.max_completion_tokens: max_completion_tokens
               parameters.stop: stop
               parameters.seed: seed
               parameters.tools: tools
@@ -66,6 +67,7 @@ paths:
             field_map:
               input.messages: messages
               parameters.max_tokens: max_tokens
+              parameters.max_completion_tokens: max_tokens  # same cap, wire spells it max_tokens
               parameters.temperature: temperature
               parameters.top_p: top_p
               parameters.stop: stop_sequences
@@ -120,6 +122,12 @@ paths:
                     max_tokens:
                       type: integer
                       minimum: 1
+                      deprecated: true
+                      description: Deprecated upstream; use max_completion_tokens.
+                    max_completion_tokens:
+                      type: integer
+                      minimum: 1
+                      description: Cap on generated tokens (thinking included).
                     stop:
                       oneOf:
                         - type: string

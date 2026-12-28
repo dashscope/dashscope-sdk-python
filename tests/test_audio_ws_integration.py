@@ -1193,11 +1193,57 @@ def test_header_task_failure_maps_v2_error_and_preserves_task_id(
         assert observed["task_id"] in str(error)
 
 
+@pytest.mark.parametrize("method", ["synthesize", "stream"])
+def test_tts_with_response_keeps_metrics_after_real_socket_closes(
+    client,
+    local_ws_server,
+    method,
+):
+    observed = {}
+
+    async def scenario(ws, _request):
+        run = await _receive_run(ws, task="tts", model="cosyvoice-v1")
+        task_id = run["header"]["task_id"]
+        observed["task_id"] = task_id
+        await ws.send_json(_task_event("task-started", task_id))
+        await _receive_action(ws, task_id, "continue-task", {"text": "hello"})
+        await _receive_action(ws, task_id, "finish-task", {})
+        await ws.send_bytes(b"first")
+        await ws.send_bytes(b"second")
+        finished = _task_event(
+            "task-finished",
+            task_id,
+            {"usage": {"characters": 5}},
+        )
+        finished["header"]["request_id"] = "r-final"
+        await ws.send_json(finished)
+
+    with local_ws_server(scenario) as server:
+        result = getattr(client.audio.tts, method)(
+            "hello",
+            ws_url=server.url,
+            timeout=TIMEOUT,
+            with_response=True,
+        )
+        if method == "stream":
+            with result:
+                assert list(result) == [b"first", b"second"]
+        else:
+            assert result.audio == b"firstsecond"
+        assert result.task_id == observed["task_id"]
+        assert result.request_id == "r-final"
+        assert result.first_package_delay >= 0
+        assert result.usage == {"characters": 5}
+        assert result.last_response["header"]["event"] == "task-finished"
+
+
 @pytest.mark.parametrize("disconnect", ["close-frame", "tcp-abort"])
+@pytest.mark.parametrize("with_response", [False, True])
 def test_tts_stream_disconnect_does_not_silently_return_truncated_audio(
     client,
     local_ws_server,
     disconnect,
+    with_response,
 ):
     model = "cosyvoice-v1"
     first_audio_read = Future()
@@ -1223,6 +1269,7 @@ def test_tts_stream_disconnect_does_not_silently_return_truncated_audio(
             model=model,
             ws_url=server.url,
             timeout=TIMEOUT,
+            with_response=with_response,
         )
         try:
             assert next(chunks) == b"partial-audio"

@@ -535,6 +535,7 @@ class TestParameterPassthrough:
             "temperature",
             "top_p",
             "max_tokens",
+            "max_completion_tokens",
             "seed",
             "tools",
             "stop",
@@ -567,6 +568,69 @@ class TestParameterPassthrough:
         assert call["top_p"] == 0.9
         assert call["max_tokens"] == 128
         assert call["seed"] == 7
+
+    def test_max_completion_tokens_is_forwarded(self, invoke, completions):
+        recorder = completions()
+        invoke(
+            [
+                "-m",
+                "qwen-plus",
+                "--prompt",
+                "hi",
+                "--max-completion-tokens",
+                "2048",
+            ],
+        )
+        call = recorder.calls[0]
+        assert call["max_completion_tokens"] == 2048
+        assert call["max_tokens"] is None
+
+    def test_both_token_limit_flags_are_forwarded(self, invoke, completions):
+        # The CLI forwards both spellings; the SDK owns the conflict
+        # check, so neither flag may be silently dropped here.
+        recorder = completions()
+        invoke(
+            [
+                "-m",
+                "qwen-plus",
+                "--prompt",
+                "hi",
+                "--max-tokens",
+                "128",
+                "--max-completion-tokens",
+                "2048",
+            ],
+        )
+        call = recorder.calls[0]
+        assert call["max_tokens"] == 128
+        assert call["max_completion_tokens"] == 2048
+
+    def test_token_limit_conflict_is_a_usage_error(self, invoke, completions):
+        # The SDK raises ValueError for the two spellings; the CLI must
+        # render it as a clean usage error, not a traceback.
+        def reject(kwargs):
+            raise ValueError(
+                "max_tokens is deprecated and cannot be combined with "
+                "max_completion_tokens; pass max_completion_tokens only",
+            )
+
+        completions(reject)
+        result = invoke(
+            [
+                "-m",
+                "qwen-plus",
+                "--prompt",
+                "hi",
+                "--max-tokens",
+                "128",
+                "--max-completion-tokens",
+                "2048",
+            ],
+        )
+        assert result.exit_code == 2
+        assert "Error [usage]" in result.stderr
+        assert "max_completion_tokens" in result.stderr
+        assert "Traceback" not in result.stderr
 
     def test_stop_is_repeatable(self, invoke, completions):
         recorder = completions()

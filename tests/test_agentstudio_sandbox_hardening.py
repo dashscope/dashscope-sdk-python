@@ -2052,6 +2052,55 @@ def test_launch_request_selection_rules():
     )
 
 
+def test_launch_request_with_only_sandbox_id():
+    request = LaunchRequest(sandbox_id="sbx-unit")
+    assert request.to_dict() == {"sandbox_id": "sbx-unit"}
+
+
+def test_launch_request_preserves_sandbox_id_and_model_config():
+    model = ModelConfig(base_url="https://m.test", model_id="qwen")
+    request = LaunchRequest(sandbox_id="sbx:unit", model_config=model)
+    assert request.to_dict() == {
+        "sandbox_id": "sbx:unit",
+        "model_config": model.to_dict(),
+    }
+
+
+def test_launch_request_attaches_existing_sandbox():
+    request = LaunchRequest(
+        image=OfficialImage.DEEPSEEK_HARNESS,
+        sandbox_id="sbx-unit",
+        runtime_budget_seconds=7200,
+    )
+    data = request.to_dict()
+    assert data["sandbox_id"] == "sbx-unit"
+    assert data["runtime_budget_seconds"] == 7200
+    assert "harness_type" not in data
+    assert "image_name" not in data
+    for setting in (
+        {"template_id": "tpl-unit"},
+        {"image_name": "deepseek-harness"},
+        {"image_url": "https://images.test/dsh:v1"},
+        {"template_name": "personal"},
+        {"compute": Compute(cpu=1, memory_mib=2048)},
+    ):
+        with pytest.raises(ValueError):
+            LaunchRequest(
+                harness_type="openclaw",
+                sandbox_id="sbx-unit",
+                **setting,
+            )
+
+
+@pytest.mark.parametrize(
+    "sandbox_id",
+    [" ", " sbx", "sbx ", "../other", "..", "sbx/id", "sbx\nunit", "x" * 257],
+)
+def test_launch_request_rejects_invalid_sandbox_id(sandbox_id):
+    with pytest.raises(ValueError):
+        LaunchRequest(harness_type="openclaw", sandbox_id=sandbox_id)
+
+
 def test_file_mount_requires_workspace_upload_path():
     mount = FileMount(
         origin_file_id="file-1",

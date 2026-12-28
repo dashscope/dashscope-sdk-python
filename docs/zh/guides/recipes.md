@@ -171,11 +171,11 @@ with Client() as client:
 
 ```python
 from dashscope import Client
-from dashscope.resources.decision import ChoiceQuestion, NoulQuestion
+from dashscope.resources.decision import DECISION_MODEL, ChoiceQuestion, NoulQuestion
 
 with Client() as client:
     resp = client.decision.create(
-        model="decision-model-preview",
+        model=DECISION_MODEL,
         state={"ticket_id": "T-1001", "content": "我的账单被重复扣款了"},
         questions={
             "department": ChoiceQuestion(

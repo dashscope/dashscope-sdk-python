@@ -42,7 +42,11 @@ from typing import (
 )
 
 from dashscope.errors import BadRequestError, DashScopeError, ErrorCode
-from dashscope.protocols.base import ChatProtocol, ChatRequest
+from dashscope.protocols.base import (
+    ChatProtocol,
+    ChatRequest,
+    _check_token_limits,
+)
 from dashscope.types._parse import parse_model
 from dashscope.types.completions import (
     ChatCompletion,
@@ -422,6 +426,35 @@ def _reject_unsupported(candidates: Tuple[Tuple[str, Any], ...]) -> None:
     )
 
 
+def _resolve_max_tokens_cap(
+    max_tokens: Optional[int],
+    max_completion_tokens: Optional[int],
+    extra_parameters: Optional[Dict[str, Any]],
+) -> Tuple[int, Optional[Dict[str, Any]]]:
+    # Both canonical spellings map to the required wire max_tokens.
+    # Resolve same-key overrides before validating the effective cap;
+    # None must not overwrite a named cap or the default. Copy first
+    # and consume both spellings so body.update cannot bypass this.
+    cap = (
+        max_completion_tokens
+        if max_completion_tokens is not None
+        else max_tokens
+    )
+    if extra_parameters:
+        extra_parameters = dict(extra_parameters)
+        for spelling in ("max_tokens", "max_completion_tokens"):
+            hatch_cap = extra_parameters.pop(spelling, None)
+            if hatch_cap is not None:
+                cap = hatch_cap
+    if cap is None:
+        cap = DEFAULT_MAX_TOKENS
+    if isinstance(cap, bool) or not isinstance(cap, int) or cap <= 0:
+        raise ValueError(
+            "max_tokens/max_completion_tokens must be a positive integer",
+        )
+    return cap, extra_parameters
+
+
 def _apply_extra_parameters(
     body: Dict[str, Any],
     strict: bool,
@@ -733,6 +766,7 @@ class AnthropicProtocol(ChatProtocol):
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        max_completion_tokens: Optional[int] = None,
         stop: Union[str, List[str], None] = None,
         seed: Optional[int] = None,
         repetition_penalty: Optional[float] = None,
@@ -751,6 +785,11 @@ class AnthropicProtocol(ChatProtocol):
         extra_parameters: Optional[Dict[str, Any]] = None,
         path: Optional[str] = None,
     ) -> ChatRequest:
+        _check_token_limits(
+            max_tokens,
+            max_completion_tokens,
+            extra_parameters,
+        )
         _reject_unsupported(
             (
                 ("seed", seed),
@@ -767,11 +806,16 @@ class AnthropicProtocol(ChatProtocol):
                 ("parallel_tool_calls", parallel_tool_calls),
             ),
         )
+        cap, extra_parameters = _resolve_max_tokens_cap(
+            max_tokens,
+            max_completion_tokens,
+            extra_parameters,
+        )
         wire_messages, system_blocks = _split_messages(messages)
         body: Dict[str, Any] = {
             "model": model,
             "messages": wire_messages,
-            "max_tokens": max_tokens or DEFAULT_MAX_TOKENS,
+            "max_tokens": cap,
         }
         if system_blocks:
             if any("cache_control" in b for b in system_blocks):

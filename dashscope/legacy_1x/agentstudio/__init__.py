@@ -87,6 +87,7 @@ from dashscope.applications.agentstudio.constants import (
     PermissionPolicyType,
     SSEEventType,
     SessionStatus,
+    DeliveryMode,
     StopReasonType,
     WebhookDeliveryStatus,
     WebhookDisabledReason,
@@ -159,6 +160,7 @@ __all__ = [
     "WebhookEventType",
     "SSEEventType",
     "SessionStatus",
+    "DeliveryMode",
     "StopReasonType",
     "PermissionPolicyType",
 ]
