@@ -39,6 +39,7 @@ from dashscope.errors import (
     DashScopeError,
     error_from_business_code,
 )
+from dashscope.transport._deadline import PollDeadline
 from dashscope.transport._options import request_options
 from dashscope.types._parse import parse_model
 from dashscope.types.common import (
@@ -391,6 +392,7 @@ class TaskQueries:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: bool = False,
+        _deadline: Optional[PollDeadline] = None,
     ) -> Union[Job, "APIResponse"]:
         """Fetch one task snapshot; raises on FAILED status.
 
@@ -398,6 +400,9 @@ class TaskQueries:
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself. It also skips the
         FAILED-status raise, which belongs to the parsed :class:`Job`.
+
+        ``_deadline`` is the wait budget threaded in from :meth:`wait`;
+        it caps each attempt's HTTP I/O phase timeouts, including retries.
         """
         resp = self._client.transport.request_api(
             "GET",
@@ -411,6 +416,7 @@ class TaskQueries:
                 extra_query,
                 extra_body,
                 max_retries=max_retries,
+                _deadline=_deadline,
             ),
             client=self._client,
             follow_redirects=False,
@@ -525,6 +531,12 @@ class TaskQueries:
     ) -> Job:
         """Poll with exponential backoff until the task finishes.
 
+        ``timeout`` sets a shared budget for the initial read, polling,
+        and retries. Before each HTTP attempt, its I/O phase timeouts are
+        capped to the time left. The waiter does not start a new poll once
+        the budget expires, but it cannot interrupt a blocking request
+        and may raise after the budget expires.
+
         With ``raise_on_error=False`` a terminal FAILED/CANCELED task (or
         an HTTP failure) comes back as the :class:`Job` envelope
         instead of raising; check ``job.status`` / ``job.is_error``.
@@ -539,14 +551,14 @@ class TaskQueries:
         """
         task_id = job.task_id if isinstance(job, Job) else job
         sleep_fn = _sleep or time.sleep
-        deadline = time.monotonic() + timeout
-        # ``wait`` never sets ``raw``, so every ``fetch`` below is a Job.
-        # ``fetch``'s declared return is the wider union only because it also
-        # serves the raw escape hatch.
-        current: Job = (
-            job
-            if isinstance(job, Job)
-            else cast(
+        deadline = PollDeadline(timeout, f"task {task_id}")
+
+        def poll() -> Job:
+            # ``wait`` never sets ``raw``, so every ``fetch`` below is a
+            # Job. ``fetch``'s declared return is the wider union only
+            # because it also serves the raw escape hatch.
+            deadline.remaining()
+            result = cast(
                 Job,
                 self.fetch(
                     task_id,
@@ -556,9 +568,13 @@ class TaskQueries:
                     extra_query=extra_query,
                     extra_body=extra_body,
                     max_retries=max_retries,
+                    _deadline=deadline,
                 ),
             )
-        )
+            deadline.remaining()
+            return result
+
+        current: Job = job if isinstance(job, Job) else poll()
         interval = poll_interval
         while not current.finished:
             # Compat mode (raise_on_error=False): an HTTP failure
@@ -566,25 +582,9 @@ class TaskQueries:
             # would otherwise poll until the timeout.
             if current.is_error:
                 return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
-            sleep_fn(min(interval, remaining))
+            sleep_fn(min(interval, deadline.remaining()))
             interval = min(interval * 2, max_interval)
-            current = cast(
-                Job,
-                self.fetch(
-                    task_id,
-                    api_key=api_key,
-                    workspace=workspace,
-                    extra_headers=extra_headers,
-                    extra_query=extra_query,
-                    extra_body=extra_body,
-                    max_retries=max_retries,
-                ),
-            )
+            current = poll()
         return self._check_canceled(current)
 
     def _parse(self, response: Any) -> Job:
@@ -745,6 +745,7 @@ class AsyncTaskQueries:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: bool = False,
+        _deadline: Optional[PollDeadline] = None,
     ) -> Union[Job, "APIResponse"]:
         """Async twin of :meth:`TaskQueries.fetch`."""
         resp = await self._client.transport.request_api(
@@ -759,6 +760,7 @@ class AsyncTaskQueries:
                 extra_query,
                 extra_body,
                 max_retries=max_retries,
+                _deadline=_deadline,
             ),
             client=self._client,
             follow_redirects=False,
@@ -864,26 +866,38 @@ class AsyncTaskQueries:
         max_retries: Optional[int] = None,
         _sleep: Optional[Callable[[float], Awaitable[None]]] = None,
     ) -> Job:
-        """Async twin of :meth:`TaskQueries.wait`, same compat-mode contract."""
+        """Poll under the same budget as :meth:`TaskQueries.wait`.
+
+        Unlike the synchronous waiter, this requests cancellation of an
+        in-flight poll when the budget expires. Cancellation cleanup can
+        take additional time. Error handling is otherwise the same.
+        """
         task_id = job.task_id if isinstance(job, Job) else job
         sleep_fn = _sleep or asyncio.sleep
-        deadline = time.monotonic() + timeout
-        current: Job = (
-            job
-            if isinstance(job, Job)
-            else cast(
-                Job,
-                await self.fetch(
-                    task_id,
-                    api_key=api_key,
-                    workspace=workspace,
-                    extra_headers=extra_headers,
-                    extra_query=extra_query,
-                    extra_body=extra_body,
-                    max_retries=max_retries,
-                ),
-            )
-        )
+        deadline = PollDeadline(timeout, f"task {task_id}")
+
+        async def poll() -> Job:
+            # ``wait`` never sets ``raw``, so every ``fetch`` below is a
+            # Job; ``run_async`` bounds the whole poll, not just its
+            # individual I/O phases.
+            async def fetch() -> Job:
+                return cast(
+                    Job,
+                    await self.fetch(
+                        task_id,
+                        api_key=api_key,
+                        workspace=workspace,
+                        extra_headers=extra_headers,
+                        extra_query=extra_query,
+                        extra_body=extra_body,
+                        max_retries=max_retries,
+                        _deadline=deadline,
+                    ),
+                )
+
+            return await deadline.run_async(fetch)
+
+        current: Job = job if isinstance(job, Job) else await poll()
         interval = poll_interval
         while not current.finished:
             # Compat mode (raise_on_error=False): an HTTP failure
@@ -891,25 +905,9 @@ class AsyncTaskQueries:
             # would otherwise poll until the timeout.
             if current.is_error:
                 return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
-            await sleep_fn(min(interval, remaining))
+            await sleep_fn(min(interval, deadline.remaining()))
             interval = min(interval * 2, max_interval)
-            current = cast(
-                Job,
-                await self.fetch(
-                    task_id,
-                    api_key=api_key,
-                    workspace=workspace,
-                    extra_headers=extra_headers,
-                    extra_query=extra_query,
-                    extra_body=extra_body,
-                    max_retries=max_retries,
-                ),
-            )
+            current = await poll()
         return self._check_canceled(current)
 
     def _parse(self, response: Any) -> Job:

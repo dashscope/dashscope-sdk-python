@@ -5,17 +5,24 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from typing import Any, Dict, List
 
+import httpx
 import pytest
 
+from dashscope import Client
 from dashscope.cli.app import build_app
+from dashscope.cli.commands import deployments as deployments_cmd
+from dashscope.cli.errors import CliError
 from dashscope.resources.deployments import (
     Deployment,
     DeploymentEvent,
     DeploymentList,
 )
 from dashscope.types.common import JobStatus
+
+BASE_URL = "https://api.test.local/api/v1"
 
 
 def _deployment(**overrides: Any) -> Deployment:
@@ -100,6 +107,120 @@ def _as_terminal_tty(monkeypatch, answer: bool):
         "dashscope.cli.confirm.typer.confirm",
         lambda *a, **k: answer,
     )
+
+
+def test_wait_for_deployment_does_not_poll_after_budget_expires(monkeypatch):
+    """A poll whose sleep exhausted the budget must not dispatch a request.
+
+    A ``deployments.get`` fired past the deadline escapes the CLI wait
+    deadline, so the timeout must raise before dispatch — matching the
+    resource-layer wait contract.
+    """
+    now = [10.0]
+    sleeps = []
+
+    class _Clock:
+        @staticmethod
+        def monotonic():
+            return now[0]
+
+        @staticmethod
+        def sleep(seconds):
+            sleeps.append(seconds)
+            now[0] += seconds
+
+    class _RecordingDeployments:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, deployed_model, **kwargs):
+            self.calls.append(deployed_model)
+            return _deployment(status="DEPLOYING")
+
+    resource = _RecordingDeployments()
+    monkeypatch.setattr(deployments_cmd, "time", _Clock)
+    monkeypatch.setattr("dashscope.transport._deadline.time", _Clock)
+    client = SimpleNamespace(deployments=resource)
+    with pytest.raises(CliError, match="timed out"):
+        deployments_cmd._wait_for_deployment(
+            client,
+            _deployment(status="PENDING"),
+            "qwen-plus-ft-202601",
+            0.5,
+        )
+    assert resource.calls == []
+    assert sleeps == [0.5]
+
+
+def test_wait_for_deployment_caps_each_poll_to_remaining_budget(monkeypatch):
+    """Each poll caps its ``deployments.get`` request to the budget left.
+
+    This checks the timeout values passed to the transport, not the
+    total duration of a blocking synchronous request: an uncapped poll
+    would use the client default (300s plus retries) and could outlast
+    ``--timeout`` by a whole request cycle.
+    """
+    requests = []
+    statuses = iter(["DEPLOYING", "RUNNING"])
+    now = [10.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    def handler(request):
+        requests.append(request.extensions["timeout"])
+        now[0] += 0.25
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-1",
+                "output": {
+                    "deployed_model": "dep-1",
+                    "status": next(statuses),
+                },
+            },
+        )
+
+    clock = SimpleNamespace(monotonic=lambda: now[0], sleep=sleep)
+    monkeypatch.setattr(deployments_cmd, "time", clock)
+    monkeypatch.setattr("dashscope.transport._deadline.time", clock)
+    http_client = httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+        timeout=5,
+    )
+    client = Client(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        deployment = deployments_cmd._wait_for_deployment(
+            client,
+            _deployment(status="PENDING"),
+            "dep-1",
+            100,
+        )
+        assert deployment.status == "RUNNING"
+    finally:
+        client.close()
+        http_client.close()
+    # 100s budget, 30s poll interval, clock starting at 10: the first
+    # sleep lands at 40 (70s left), the second at 70.25 (39.75s left).
+    # ``connect`` keeps its tighter configured 5s limit: the deadline
+    # caps phases, it never extends a shorter configured one.
+    assert requests[0] == {
+        "connect": 5.0,
+        "read": 70.0,
+        "write": 70.0,
+        "pool": 70.0,
+    }
+    assert requests[1] == {
+        "connect": 5.0,
+        "read": 39.75,
+        "write": 39.75,
+        "pool": 39.75,
+    }
 
 
 class TestCreate:

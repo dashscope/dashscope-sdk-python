@@ -24,6 +24,10 @@ from dashscope.client import AsyncClient as AsyncClient
 from dashscope.client import Client as Client
 from dashscope.errors import DashScopeError as DashScopeError
 from dashscope.errors import ErrorCode as ErrorCode
+from dashscope.region_router import AsyncRegionRouter as AsyncRegionRouter
+from dashscope.region_router import ModelAvailability as ModelAvailability
+from dashscope.region_router import RegionModelInfo as RegionModelInfo
+from dashscope.region_router import RegionRouter as RegionRouter
 from dashscope.transport.ws_connection import WsConnection as WsConnection
 from dashscope.transport.ws_connection import WsTask as WsTask
 

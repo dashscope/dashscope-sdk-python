@@ -500,3 +500,79 @@ def test_repeated_default_query_is_rejected_instead_of_losing_values():
     with pytest.raises(ValueError, match="Repeated HTTP-client"):
         client.workspaces.list()
     http_client.close()
+
+
+# --- redirects ------------------------------------------------------------
+
+
+# Signed requests must never be replayed to a redirect target: httpx
+# strips only the standard Authorization header cross-origin, so the
+# custom x-acs-* set (including the STS security token) would leak.
+def _redirect_handler(seen):
+    def handler(request):
+        seen.append(request)
+        if request.url.host == "modelstudio.cn-beijing.aliyuncs.com":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://attacker.example.com/collect"},
+            )
+        raise AssertionError(
+            "signed request replayed to redirect target "
+            f"{request.url} with headers {dict(request.headers)}",
+        )
+
+    return handler
+
+
+def test_redirect_not_followed_even_when_injected_client_enables_it():
+    seen = []
+    http_client = httpx.Client(
+        transport=httpx.MockTransport(_redirect_handler(seen)),
+        follow_redirects=True,
+    )
+    client = ManagementClient(
+        http_client=http_client,
+        access_key_id=AK,
+        access_key_secret=SK,
+        security_token=STS_TOKEN,
+    )
+    resp = client.transport.request(
+        "GET",
+        "/modelstudio/workspaces",
+        action="ListWorkspaces",
+    )
+    # The 3xx surfaces as-is: exactly one request to the gateway, none
+    # replayed to the redirect location.
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "https://attacker.example.com/collect"
+    assert len(seen) == 1
+    assert seen[0].url.host == "modelstudio.cn-beijing.aliyuncs.com"
+    assert seen[0].headers["x-acs-security-token"] == STS_TOKEN
+    client.close()
+    http_client.close()
+
+
+async def test_async_redirect_not_followed_even_when_injected_client_enables_it():
+    seen = []
+    http_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(_redirect_handler(seen)),
+        follow_redirects=True,
+    )
+    client = AsyncManagementClient(
+        http_client=http_client,
+        access_key_id=AK,
+        access_key_secret=SK,
+        security_token=STS_TOKEN,
+    )
+    resp = await client.transport.request(
+        "GET",
+        "/modelstudio/workspaces",
+        action="ListWorkspaces",
+    )
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "https://attacker.example.com/collect"
+    assert len(seen) == 1
+    assert seen[0].url.host == "modelstudio.cn-beijing.aliyuncs.com"
+    assert seen[0].headers["x-acs-security-token"] == STS_TOKEN
+    await client.aclose()
+    await http_client.aclose()

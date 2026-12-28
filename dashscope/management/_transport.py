@@ -244,7 +244,16 @@ class SyncTransport(_Transport):
             credential = self._resolver.resolve()
             request = self._build_request(prep, credential, self._client)
             try:
-                response = self._client.send(request, stream=True)
+                # Redirects must never be followed on signed requests:
+                # httpx only strips the standard Authorization header
+                # cross-origin, so a followed 3xx would replay the custom
+                # x-acs-* set (including the STS security token) to the
+                # redirect target.
+                response = self._client.send(
+                    request,
+                    stream=True,
+                    follow_redirects=False,
+                )
                 try:
                     response.read()
                 finally:
@@ -342,7 +351,14 @@ class AsyncTransport(_Transport):
             credential = await self._resolver.resolve_async()
             request = self._build_request(prep, credential, self._client)
             try:
-                response = await self._client.send(request, stream=True)
+                # Same redirect guard as the sync twin: a followed 3xx
+                # would leak the signed x-acs-* headers (including the
+                # STS security token) to the redirect target.
+                response = await self._client.send(
+                    request,
+                    stream=True,
+                    follow_redirects=False,
+                )
                 try:
                     await response.aread()
                 finally:

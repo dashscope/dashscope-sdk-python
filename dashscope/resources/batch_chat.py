@@ -333,11 +333,14 @@ class BatchChatCompletions:
     ) -> Union[ChatCompletion, "APIResponse"]:
         """Run one Batch Chat completion (queued, synchronous, discounted).
 
-        Same parameters as ``client.chat.completions.create`` minus
-        streaming: the request queues on the batch gateway and the full
-        :class:`~dashscope.types.completions.ChatCompletion` returns once
-        scheduled. ``timeout`` defaults to 3600s and must be within
-        60..3600s (the server's max connection hold).
+        Batch Chat uses a separate gateway and does not expose every
+        option available in real-time Chat. There is no ``stream`` option,
+        and the SDK exposes ``max_tokens``, not ``max_completion_tokens``,
+        as a named argument. The request queues on the batch gateway,
+        which returns a complete
+        :class:`~dashscope.types.completions.ChatCompletion` when done.
+        ``timeout`` defaults to 3600s and must be within 60..3600s (the
+        server's max connection hold).
 
         Only successful requests are billed; a request that times out
         unscheduled is not billed. The transport cannot tell whether a

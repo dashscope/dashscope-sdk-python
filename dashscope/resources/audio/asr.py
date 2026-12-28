@@ -26,6 +26,7 @@ from typing import (
     Mapping,
     Optional,
     Union,
+    cast,
     overload,
 )
 
@@ -43,6 +44,7 @@ from dashscope.resources._jobs import (
     JobList,
     Jobs,
 )
+from dashscope.transport._deadline import PollDeadline
 from dashscope.transport.ws import (
     Connector,
     EVENT_GENERATED,
@@ -446,48 +448,44 @@ class TranscriptionJobs:
         max_retries: Optional[int] = None,
         _sleep: Optional[Callable[[float], Any]] = None,
     ) -> Job:
-        """Poll with backoff, without starting another poll after the deadline."""
+        """Poll with backoff under one wait budget.
+
+        Like :meth:`dashscope.resources._jobs.TaskQueries.wait`, this
+        caps HTTP I/O phase timeouts to the time left before each attempt
+        and does not start a poll after the budget expires. A blocking
+        synchronous request can still outlast the budget.
+        """
         task_id = job.task_id if isinstance(job, Job) else job
         sleep_fn = _sleep or time.sleep
-        deadline = time.monotonic() + timeout
-        current = (
-            job
-            if isinstance(job, Job)
-            else self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
+        deadline = PollDeadline(timeout, f"task {task_id}")
+
+        def poll() -> Job:
+            deadline.remaining()
+            result = cast(
+                Job,
+                self._jobs.fetch(
+                    task_id,
+                    api_key=api_key,
+                    workspace=workspace,
+                    extra_headers=extra_headers,
+                    extra_query=extra_query,
+                    extra_body=extra_body,
+                    max_retries=max_retries,
+                    _deadline=deadline,
+                ),
             )
-        )
+            deadline.remaining()
+            return result
+
+        current = job if isinstance(job, Job) else poll()
         interval = poll_interval
         while not current.finished:
             # Compat-mode error envelopes have no terminal task status.
             if current.is_error:
                 return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
-            sleep_fn(min(interval, remaining))
-            if time.monotonic() >= deadline:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
+            sleep_fn(min(interval, deadline.remaining()))
             interval = min(interval * 2, max_interval)
-            current = self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
+            current = poll()
         return _check_terminal(
             current,
             raise_on_error=self._client.raise_on_error,
@@ -805,48 +803,46 @@ class AsyncTranscriptionJobs:
         max_retries: Optional[int] = None,
         _sleep: Optional[Callable[[float], Awaitable[None]]] = None,
     ) -> Job:
-        """Async twin of :meth:`TranscriptionJobs.wait`."""
+        """Poll under the same budget as :meth:`TranscriptionJobs.wait`.
+
+        Unlike the synchronous waiter, this requests cancellation of an
+        in-flight poll when the budget expires. Cancellation cleanup can
+        take additional time.
+        """
         task_id = job.task_id if isinstance(job, Job) else job
         sleep_fn = _sleep or asyncio.sleep
-        deadline = time.monotonic() + timeout
-        current = (
-            job
-            if isinstance(job, Job)
-            else await self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
-        )
+        deadline = PollDeadline(timeout, f"task {task_id}")
+
+        async def poll() -> Job:
+            # ``run_async`` bounds the whole poll, not just its
+            # individual I/O phases, cancelling a fetch still in flight
+            # when the deadline hits.
+            async def fetch() -> Job:
+                return cast(
+                    Job,
+                    await self._jobs.fetch(
+                        task_id,
+                        api_key=api_key,
+                        workspace=workspace,
+                        extra_headers=extra_headers,
+                        extra_query=extra_query,
+                        extra_body=extra_body,
+                        max_retries=max_retries,
+                        _deadline=deadline,
+                    ),
+                )
+
+            return await deadline.run_async(fetch)
+
+        current = job if isinstance(job, Job) else await poll()
         interval = poll_interval
         while not current.finished:
             # Compat-mode error envelopes have no terminal task status.
             if current.is_error:
                 return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
-            await sleep_fn(min(interval, remaining))
-            if time.monotonic() >= deadline:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
+            await sleep_fn(min(interval, deadline.remaining()))
             interval = min(interval * 2, max_interval)
-            current = await self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
+            current = await poll()
         return _check_terminal(
             current,
             raise_on_error=self._client.raise_on_error,

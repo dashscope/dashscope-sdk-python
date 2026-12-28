@@ -34,6 +34,7 @@ from dashscope.resources._sse import (
     _stream_error,
     _try_json,
 )
+from dashscope.transport._deadline import PollDeadline
 from dashscope.transport._options import deep_merge, request_options
 from dashscope.types._parse import parse_model
 from dashscope.types.common import (
@@ -370,6 +371,7 @@ class Deployments:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: Literal[False] = False,
+        _deadline: Optional[PollDeadline] = None,
     ) -> Deployment:
         ...
 
@@ -386,6 +388,7 @@ class Deployments:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: Literal[True],
+        _deadline: Optional[PollDeadline] = None,
     ) -> "APIResponse":
         ...
 
@@ -401,12 +404,17 @@ class Deployments:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: bool = False,
+        _deadline: Optional[PollDeadline] = None,
     ) -> Union[Deployment, "APIResponse"]:
         """Fetch one deployment by ``deployed_model`` id.
 
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
         ``elapsed`` of the response or re-parse it itself.
+
+        ``_deadline`` is the wait budget threaded in from the CLI's
+        ``deployments wait``; it caps each attempt's HTTP I/O phase
+        timeouts, including retries.
         """
         resp = self._client.transport.request_api(
             "GET",
@@ -420,6 +428,7 @@ class Deployments:
                 extra_query,
                 extra_body,
                 max_retries=max_retries,
+                _deadline=_deadline,
             ),
             client=self._client,
         )
@@ -863,6 +872,7 @@ class AsyncDeployments:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: Literal[False] = False,
+        _deadline: Optional[PollDeadline] = None,
     ) -> Deployment:
         ...
 
@@ -879,6 +889,7 @@ class AsyncDeployments:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: Literal[True],
+        _deadline: Optional[PollDeadline] = None,
     ) -> "APIResponse":
         ...
 
@@ -894,13 +905,9 @@ class AsyncDeployments:
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
         raw: bool = False,
+        _deadline: Optional[PollDeadline] = None,
     ) -> Union[Deployment, "APIResponse"]:
-        """Fetch one deployment by ``deployed_model`` id.
-
-        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
-        before any error check, so a caller can read the status, headers and
-        ``elapsed`` of the response or re-parse it itself.
-        """
+        """Async twin of :meth:`Deployments.get`."""
         resp = await self._client.transport.request_api(
             "GET",
             f"{_BASE_PATH}/{_path_id(deployed_model, 'deployed_model')}",
@@ -913,6 +920,7 @@ class AsyncDeployments:
                 extra_query,
                 extra_body,
                 max_retries=max_retries,
+                _deadline=_deadline,
             ),
             client=self._client,
         )

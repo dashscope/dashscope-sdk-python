@@ -71,6 +71,7 @@ from dashscope.resources.fine_tunes import (
     _parse_logs,
     _parse_status,
 )
+from dashscope.transport._deadline import PollDeadline
 from dashscope.transport._options import request_options
 from dashscope.types._parse import parse_model
 from dashscope.types.common import JobStatus, with_headers
@@ -278,6 +279,7 @@ class RlJobs:
         extra_query: Optional[Mapping[str, Any]] = None,
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
+        _deadline: Optional[PollDeadline] = None,
     ) -> FineTune:
         response = self._client.transport.request(
             "GET",
@@ -291,6 +293,7 @@ class RlJobs:
                 extra_query,
                 extra_body,
                 max_retries=max_retries,
+                _deadline=_deadline,
             ),
         )
         check_response(response, raise_on_error=self._client.raise_on_error)
@@ -320,6 +323,12 @@ class RlJobs:
     ) -> FineTune:
         """Poll until the job reaches a terminal status.
 
+        ``timeout`` sets a shared budget for the initial read, polling,
+        and retries. Before each HTTP attempt, its I/O phase timeouts are
+        capped to the time left. The waiter does not start a new poll once
+        the budget expires, but it cannot interrupt a blocking request
+        and may raise after the budget expires.
+
         Polls through :meth:`fetch` on the client endpoint. With
         ``raise_on_error=False`` a transport-level failure comes back
         as the :class:`FineTune` envelope instead of raising.
@@ -327,35 +336,10 @@ class RlJobs:
         """
         job_id = _job_id(job)
         sleep_fn = _sleep or time.sleep
-        deadline = time.monotonic() + timeout
-        current = (
-            job
-            if isinstance(job, FineTune)
-            else self.fetch(
-                job_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
-        )
-        interval = poll_interval
-        while not current.finished:
-            # Compat mode (raise_on_error=False): a transport-level failure
-            # comes back as an error envelope with no job status, which
-            # would otherwise poll until the timeout.
-            if current.is_error:
-                return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for"
-                    f" fine-tune job {job_id}",
-                )
-            sleep_fn(min(interval, remaining))
-            interval = min(interval * 2, max_interval)
+        deadline = PollDeadline(timeout, f"fine-tune job {job_id}")
+
+        def poll() -> FineTune:
+            deadline.remaining()
             current = self.fetch(
                 job_id,
                 api_key=api_key,
@@ -364,7 +348,22 @@ class RlJobs:
                 extra_query=extra_query,
                 extra_body=extra_body,
                 max_retries=max_retries,
+                _deadline=deadline,
             )
+            deadline.remaining()
+            return current
+
+        current = job if isinstance(job, FineTune) else poll()
+        interval = poll_interval
+        while not current.finished:
+            # Compat mode (raise_on_error=False): a transport-level failure
+            # comes back as an error envelope with no job status, which
+            # would otherwise poll until the timeout.
+            if current.is_error:
+                return current
+            sleep_fn(min(interval, deadline.remaining()))
+            interval = min(interval * 2, max_interval)
+            current = poll()
         return _check_terminal(self._client, current, job_id)
 
     def list(
@@ -718,6 +717,7 @@ class AsyncRlJobs:
         extra_query: Optional[Mapping[str, Any]] = None,
         extra_body: Optional[Mapping[str, Any]] = None,
         max_retries: Optional[int] = None,
+        _deadline: Optional[PollDeadline] = None,
     ) -> FineTune:
         response = await self._client.transport.request(
             "GET",
@@ -731,6 +731,7 @@ class AsyncRlJobs:
                 extra_query,
                 extra_body,
                 max_retries=max_retries,
+                _deadline=_deadline,
             ),
         )
         check_response(response, raise_on_error=self._client.raise_on_error)
@@ -760,6 +761,12 @@ class AsyncRlJobs:
     ) -> FineTune:
         """Poll until the job reaches a terminal status.
 
+        ``timeout`` sets a shared budget for the initial read, polling,
+        and retries, and this waiter requests cancellation of an
+        in-flight poll when the budget expires. Cancellation cleanup
+        can take additional time. Error handling is otherwise the same
+        as :meth:`RlJobs.wait`.
+
         Polls through :meth:`fetch` on the client endpoint. With
         ``raise_on_error=False`` a transport-level failure comes back
         as the :class:`FineTune` envelope instead of raising.
@@ -767,20 +774,26 @@ class AsyncRlJobs:
         """
         job_id = _job_id(job)
         sleep_fn = _sleep or asyncio.sleep
-        deadline = time.monotonic() + timeout
-        current = (
-            job
-            if isinstance(job, FineTune)
-            else await self.fetch(
-                job_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
-        )
+        deadline = PollDeadline(timeout, f"fine-tune job {job_id}")
+
+        async def poll() -> FineTune:
+            async def fetch() -> FineTune:
+                return await self.fetch(
+                    job_id,
+                    api_key=api_key,
+                    workspace=workspace,
+                    extra_headers=extra_headers,
+                    extra_query=extra_query,
+                    extra_body=extra_body,
+                    max_retries=max_retries,
+                    _deadline=deadline,
+                )
+
+            # ``run_async`` bounds the whole poll, not just its
+            # individual I/O phases.
+            return await deadline.run_async(fetch)
+
+        current = job if isinstance(job, FineTune) else await poll()
         interval = poll_interval
         while not current.finished:
             # Compat mode (raise_on_error=False): a transport-level failure
@@ -788,23 +801,9 @@ class AsyncRlJobs:
             # would otherwise poll until the timeout.
             if current.is_error:
                 return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for"
-                    f" fine-tune job {job_id}",
-                )
-            await sleep_fn(min(interval, remaining))
+            await sleep_fn(min(interval, deadline.remaining()))
             interval = min(interval * 2, max_interval)
-            current = await self.fetch(
-                job_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
+            current = await poll()
         return _check_terminal(self._client, current, job_id)
 
     async def list(
