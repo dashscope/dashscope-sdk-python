@@ -1178,7 +1178,11 @@ class _AsyncTrackedStream(httpx.AsyncByteStream):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("read_first", [False, True], ids=["unstarted", "buffered"])
+@pytest.mark.parametrize(
+    "read_first",
+    [False, True],
+    ids=["unstarted", "buffered"],
+)
 async def test_async_http_tts_close_stops_iteration(read_first, caplog):
     caplog.set_level(logging.ERROR, logger=_HTTP_TTS_LOGGER)
     data = b"".join(
@@ -1208,7 +1212,11 @@ async def test_async_http_tts_close_stops_iteration(read_first, caplog):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("has_aclose", [False, True], ids=["plain", "closable"])
+@pytest.mark.parametrize(
+    "has_aclose",
+    [False, True],
+    ids=["plain", "closable"],
+)
 async def test_async_http_tts_close_accepts_plain_async_iterator(has_aclose):
     from dashscope.resources.audio.http_tts import (
         AsyncHttpSynthesisStream,
