@@ -145,3 +145,18 @@ class TestOssUtils:
                 content="file://missing/frame_0000.jpg",
                 api_key="test-api-key",
             )
+
+
+@pytest.mark.parametrize(
+    "uri,expected",
+    [
+        ("file:///tmp/a%20b.png", "/tmp/a b.png"),
+        # '+' is a literal path character, not a space.
+        ("file:///tmp/a+b.png", "/tmp/a+b.png"),
+        ("file:///tmp/a%2Bb.png", "/tmp/a+b.png"),
+        ("file://localhost/tmp/a.png", "localhost/tmp/a.png"),
+        ("file:///C:/Users/me/a.png", "C:/Users/me/a.png"),
+    ],
+)
+def test_resolve_file_uri_path(uri, expected):
+    assert oss_utils._resolve_file_uri_path(uri) == expected
