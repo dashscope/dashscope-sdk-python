@@ -8,7 +8,7 @@ carrying media parts route to the multimodal endpoint on their own.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -338,8 +338,11 @@ class ChatStream:
 
     def get_final_message(self) -> ChatCompletion:
         if self.cumulative:
+            state = _CumulativeState()
+            for chunk in self:
+                state.add(chunk)
             final = _final_from_cumulative(
-                list(self),
+                state,
                 strict_validation=self._strict_validation,
                 response=self._response,
             )
@@ -423,14 +426,17 @@ class AsyncChatStream:
         return self._merge or self._server_cumulative
 
     async def get_final_message(self) -> ChatCompletion:
-        chunks = [chunk async for chunk in self]
         if self.cumulative:
+            state = _CumulativeState()
+            async for chunk in self:
+                state.add(chunk)
             final = _final_from_cumulative(
-                chunks,
+                state,
                 strict_validation=self._strict_validation,
                 response=self._response,
             )
         else:
+            chunks = [chunk async for chunk in self]
             final = _aggregate(chunks)
         final.headers = self.headers
         return final
@@ -599,8 +605,31 @@ def _accumulate_chunks(
         yield _cumulative_chunk(acc, chunk)
 
 
+@dataclass
+class _CumulativeState:
+    """Keep the latest snapshot per choice, not every growing prefix."""
+
+    last_by_index: Dict[int, StreamChoice] = field(default_factory=dict)
+    request_id: Optional[str] = None
+    model: Optional[str] = None
+    usage: Optional[Usage] = None
+    search_info: Optional[SearchInfo] = None
+    seen: bool = False
+
+    def add(self, chunk: ChatCompletionChunk) -> None:
+        self.seen = True
+        self.request_id = chunk.request_id or self.request_id
+        self.model = chunk.model or self.model
+        if chunk.usage is not None:
+            self.usage = chunk.usage
+        if chunk.search_info is not None:
+            self.search_info = chunk.search_info
+        for choice in chunk.choices:
+            self.last_by_index[choice.index] = choice
+
+
 def _final_from_cumulative(
-    chunks: List[ChatCompletionChunk],
+    state: _CumulativeState,
     *,
     strict_validation: bool = False,
     response: Optional[httpx.Response] = None,
@@ -612,24 +641,10 @@ def _final_from_cumulative(
     ``n > 1`` each choice's finish frame arrives separately, so the final
     message cannot be read off the last chunk alone.
     """
-    if not chunks:
+    if not state.seen:
         return ChatCompletion()
-    request_id = model = None
-    usage: Optional[Usage] = None
-    search_info: Optional[SearchInfo] = None
-    last_by_index: Dict[int, StreamChoice] = {}
-    for chunk in chunks:
-        request_id = chunk.request_id or request_id
-        model = chunk.model or model
-        if chunk.usage is not None:
-            usage = chunk.usage
-        if chunk.search_info is not None:
-            search_info = chunk.search_info
-        for choice in chunk.choices:
-            last_by_index[choice.index] = choice
     choices = []
-    for index in sorted(last_by_index):
-        choice = last_by_index[index]
+    for index, choice in sorted(state.last_by_index.items()):
         message = ChatCompletionMessage(
             role=choice.delta.role or "assistant",
             content=choice.delta.content,
@@ -657,11 +672,11 @@ def _final_from_cumulative(
             ),
         )
     return ChatCompletion(
-        request_id=request_id,
-        model=model,
+        request_id=state.request_id,
+        model=state.model,
         choices=choices,
-        usage=usage,
-        search_info=search_info,
+        usage=state.usage,
+        search_info=state.search_info,
     )
 
 
