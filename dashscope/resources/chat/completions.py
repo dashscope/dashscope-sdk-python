@@ -1100,8 +1100,8 @@ class Completions:
         final request body after protocol validation, so a conflict it
         introduces (say ``max_completion_tokens`` next to a named
         ``max_tokens``) is not rejected locally -- both fields reach the
-        wire and the server answers with an error. Overrides passed via
-        ``parameters`` stay under the local checks.
+        wire and the server decides how to handle the conflict. Overrides
+        passed via ``parameters`` stay under the local checks.
 
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and
@@ -1333,8 +1333,8 @@ class AsyncCompletions:
         final request body after protocol validation, so a conflict it
         introduces (say ``max_completion_tokens`` next to a named
         ``max_tokens``) is not rejected locally -- both fields reach the
-        wire and the server answers with an error. Overrides passed via
-        ``parameters`` stay under the local checks.
+        wire and the server decides how to handle the conflict. Overrides
+        passed via ``parameters`` stay under the local checks.
 
         ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
         before any error check, so a caller can read the status, headers and

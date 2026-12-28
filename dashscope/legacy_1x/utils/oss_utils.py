@@ -6,7 +6,7 @@ import os
 from datetime import datetime
 from http import HTTPStatus
 from time import mktime
-from urllib.parse import unquote_plus, urlparse
+from urllib.parse import unquote, urlparse
 from wsgiref.handlers import format_date_time
 
 import requests
@@ -134,9 +134,9 @@ class OssUtils(GetMixin):
 def _resolve_file_uri_path(file_uri: str):
     parse_result = urlparse(file_uri)
     if parse_result.netloc:
-        file_path = parse_result.netloc + unquote_plus(parse_result.path)
+        file_path = parse_result.netloc + unquote(parse_result.path)
     else:
-        file_path = unquote_plus(parse_result.path)
+        file_path = unquote(parse_result.path)
 
     if (
         file_path.startswith("/")
