@@ -21,7 +21,7 @@ from __future__ import annotations
 import mimetypes
 import os
 from typing import Any, Dict, Optional, Tuple
-from urllib.parse import unquote_plus, urlparse
+from urllib.parse import unquote, urlparse
 
 import httpx
 
@@ -52,10 +52,8 @@ logger = get_logger("oss")
 def _resolve_file_uri_path(file_uri: str) -> str:
     """Turn a ``file://`` URI into a filesystem path."""
     parsed = urlparse(file_uri)
-    if parsed.netloc:
-        file_path = parsed.netloc + unquote_plus(parsed.path)
-    else:
-        file_path = unquote_plus(parsed.path)
+    # A plus is literal in a URI path, unlike in form-encoded data.
+    file_path = parsed.netloc + unquote(parsed.path)
 
     # A Windows URI parses to "/C:/dir/file"; drop the leading slash.
     if (
