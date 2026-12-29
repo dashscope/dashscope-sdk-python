@@ -38,11 +38,12 @@ AUDIO_FILE = os.environ.get(
 if __name__ == "__main__":
     client = dashscope.Client()
 
-    # Offline task call: input carries the business-defined fields;
-    # fileUrl is the audio/video file to analyze and appid is the
-    # TingWu app ID
+    # Offline task submission: create is an alias of call, matching
+    # the jobs.create naming used by other resources; input carries
+    # the business-defined fields; fileUrl is the audio/video file to
+    # analyze and appid is the TingWu app ID
     print("----- offline call -----")
-    result = client.tingwu.call(
+    result = client.tingwu.create(
         model=MODEL,
         input={
             "fileUrl": "http://demo.com/test.mp3",

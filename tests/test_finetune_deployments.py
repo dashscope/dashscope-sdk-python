@@ -7,7 +7,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import importlib.util
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -19,6 +22,7 @@ from dashscope.errors import (
     RateLimitError,
 )
 from dashscope.resources.fine_tunes import FineTune
+from dashscope.transport._deadline import PollDeadline
 
 BASE_URL = "https://api.test.local/api/v1"
 
@@ -180,6 +184,226 @@ def test_wait_does_not_stop_on_unknown():
     )
     assert job.status == "SUCCEEDED"
     assert delays == [1.0]
+
+
+def test_wait_does_not_fetch_after_budget_expires(monkeypatch):
+    """A poll whose sleep exhausted the budget must not dispatch a request.
+
+    A fetch fired past the deadline escapes the wait timeout: an unset
+    per-request timeout resolves to the client default (300s plus
+    retries), so ``wait(timeout=...)`` would overshoot by a whole request
+    cycle. The deadline is enforced before dispatch, matching the
+    audio.asr wait contract.
+    """
+    requests = []
+    now = [10.0]
+    sleeps = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json=_job_payload("SUCCEEDED"))
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(
+        "dashscope.resources.fine_tunes.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    monkeypatch.setattr(
+        "dashscope.transport._deadline.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    client = _make_client(handler)
+    with pytest.raises(DashScopeError, match="timed out"):
+        client.fine_tunes.wait(
+            FineTune(job_id="ft-1", status="RUNNING"),
+            timeout=0.5,
+            poll_interval=1,
+            _sleep=sleep,
+        )
+    assert requests == []
+    assert sleeps == [0.5]
+
+
+@pytest.mark.asyncio
+async def test_async_wait_does_not_fetch_after_budget_expires(monkeypatch):
+    """Async twin: the deadline is enforced before dispatch."""
+    requests = []
+    now = [10.0]
+    sleeps = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json=_job_payload("SUCCEEDED"))
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(
+        "dashscope.resources.fine_tunes.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    monkeypatch.setattr(
+        "dashscope.transport._deadline.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    client = _make_async_client(handler)
+    with pytest.raises(DashScopeError, match="timed out"):
+        await client.fine_tunes.wait(
+            FineTune(job_id="ft-1", status="RUNNING"),
+            timeout=0.5,
+            poll_interval=1,
+            _sleep=sleep,
+        )
+    await client.aclose()
+    assert requests == []
+    assert sleeps == [0.5]
+
+
+def test_wait_caps_each_poll_to_remaining_budget(monkeypatch):
+    """Each poll caps its HTTP phase timeouts to the remaining budget.
+
+    This checks the timeout values passed to the transport, not the
+    total duration of a blocking synchronous request.
+    """
+    requests = []
+    statuses = iter(["RUNNING", "SUCCEEDED"])
+    now = [10.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    def handler(request):
+        requests.append(request.extensions["timeout"])
+        now[0] += 0.25
+        return httpx.Response(200, json=_job_payload(next(statuses)))
+
+    clock = SimpleNamespace(monotonic=lambda: now[0], sleep=sleep)
+    monkeypatch.setattr("dashscope.resources.fine_tunes.time", clock)
+    monkeypatch.setattr("dashscope.transport._deadline.time", clock)
+    http_client = httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+        timeout=5,
+    )
+    client = Client(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        job = client.fine_tunes.wait(
+            "ft-1",
+            timeout=2,
+            poll_interval=1,
+            _sleep=sleep,
+        )
+        assert job.succeeded is True
+    finally:
+        client.close()
+        http_client.close()
+    assert requests[0] == dict.fromkeys(
+        ("connect", "read", "write", "pool"),
+        2.0,
+    )
+    assert requests[1] == dict.fromkeys(
+        ("connect", "read", "write", "pool"),
+        0.75,
+    )
+
+
+@pytest.mark.asyncio
+async def test_async_wait_deadline_cancels_in_flight_poll():
+    """The wait deadline cancels a poll that is still in flight.
+
+    Without the budget threaded into ``get``, a hung poll outlives
+    ``wait(timeout=...)`` until the per-request (or client) timeout
+    fires; the deadline must bound the whole poll instead.
+    """
+    cancelled = asyncio.Event()
+
+    async def handler(request):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    http_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+    )
+    client = AsyncClient(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        # Outer timeout keeps the regression bounded if the waiter
+        # accidentally leaves the HTTP request unbounded again.
+        with pytest.raises(DashScopeError, match="timed out"):
+            await asyncio.wait_for(
+                client.fine_tunes.wait(
+                    FineTune(job_id="ft-1", status="RUNNING"),
+                    timeout=0.2,
+                    poll_interval=0,
+                ),
+                timeout=2,
+            )
+        assert cancelled.is_set()
+    finally:
+        await client.aclose()
+        await http_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_async_deployments_get_caps_request_to_deadline(monkeypatch):
+    """Async twin: ``_deadline`` caps the request's HTTP phase timeouts."""
+    requests = []
+    now = [10.0]
+
+    def handler(request):
+        requests.append(request.extensions["timeout"])
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-1",
+                "output": {
+                    "deployed_model": "dep-1",
+                    "status": "RUNNING",
+                },
+            },
+        )
+
+    monkeypatch.setattr(
+        "dashscope.transport._deadline.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    http_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+        timeout=5,
+    )
+    client = AsyncClient(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        deployment = await client.deployments.get(
+            "dep-1",
+            _deadline=PollDeadline(2, "deployment dep-1"),
+        )
+        assert deployment.deployed_model == "dep-1"
+    finally:
+        await client.aclose()
+        await http_client.aclose()
+    assert requests[0] == dict.fromkeys(
+        ("connect", "read", "write", "pool"),
+        2.0,
+    )
 
 
 def test_wait_failed_job_raises():
@@ -1109,3 +1333,143 @@ async def test_job_events_close_on_original_exceptions_and_early_exit(
         assert wire.closed and response.is_closed
     finally:
         await _close_event_client(client, is_async)
+
+
+def _no_deployment_wire(request):
+    pytest.fail(
+        f"deferred or invalid deployment request reached {request.url}",
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("method", ["create", "scale"])
+@pytest.mark.parametrize("raw", [False, True])
+@pytest.mark.parametrize(
+    "extra_body",
+    [
+        {"plan": "ptu"},
+        {"ptu_capacity": {"input_tpm": 100, "output_tpm": 50}},
+        {"pre_paid_info": {"pricing_cycle": "Day", "duration": 1}},
+    ],
+)
+async def test_deferred_ptu_cannot_be_enabled_through_extra_body(
+    is_async,
+    method,
+    raw,
+    extra_body,
+):
+    factory = _make_async_client if is_async else _make_client
+    client = factory(_no_deployment_wire)
+    with pytest.raises(
+        ValueError,
+        match="PTU throughput reservation is deferred",
+    ):
+        if method == "create":
+            result = client.deployments.create(
+                model="qwen-plus",
+                capacity=1,
+                extra_body=extra_body,
+                raw=raw,
+            )
+        else:
+            result = client.deployments.scale(
+                "dep-1",
+                capacity=1,
+                extra_body=extra_body,
+                raw=raw,
+            )
+        if is_async:
+            await result
+    if is_async:
+        await client.aclose()
+    else:
+        client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_deferred_ptu_plan_and_resources_are_not_available(is_async):
+    factory = _make_async_client if is_async else _make_client
+    client = factory(_no_deployment_wire)
+    for name in (
+        "capacity_instances",
+        "capacity_operations",
+        "renew",
+        "update_overflow_strategy",
+    ):
+        assert not hasattr(client.deployments, name)
+    assert importlib.util.find_spec("dashscope.resources._ptu") is None
+    with pytest.raises(
+        ValueError,
+        match="PTU throughput reservation is deferred",
+    ):
+        result = client.deployments.create(
+            model="qwen-plus",
+            capacity=1,
+            plan="ptu",
+        )
+        if is_async:
+            await result
+    if is_async:
+        await client.aclose()
+    else:
+        client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("method", ["get", "scale", "delete"])
+async def test_existing_deployment_ids_remain_percent_encoded(
+    is_async,
+    method,
+):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"output": {}})
+
+    factory = _make_async_client if is_async else _make_client
+    client = factory(handler)
+    kwargs = {"capacity": 1} if method == "scale" else {}
+    result = getattr(client.deployments, method)("dep/a?b#c", **kwargs)
+    if is_async:
+        await result
+    suffix = b"/scale" if method == "scale" else b""
+    assert seen[0].url.raw_path == (
+        b"/api/v1/deployments/dep%2Fa%3Fb%23c" + suffix
+    )
+    if method == "scale":
+        assert json.loads(seen[0].content)["deployed_model"] == "dep/a?b#c"
+    if is_async:
+        await client.aclose()
+    else:
+        client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("method", ["get", "scale", "delete", "stream_events"])
+@pytest.mark.parametrize("bad_id", ["", "   "])
+async def test_existing_deployment_ids_still_reject_empty_values(
+    is_async,
+    method,
+    bad_id,
+):
+    factory = _make_async_client if is_async else _make_client
+    client = factory(_no_deployment_wire)
+    with pytest.raises(ValueError, match="non-empty string"):
+        kwargs = {"capacity": 1} if method == "scale" else {}
+        result = getattr(client.deployments, method)(bad_id, **kwargs)
+        if method == "stream_events":
+            if is_async:
+                _ = [event async for event in result]
+            else:
+                _ = list(result)
+        elif is_async:
+            await result
+    if is_async:
+        await client.aclose()
+    else:
+        client.close()

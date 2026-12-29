@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
@@ -22,6 +24,7 @@ from dashscope.applications.finetune.reinforcement.common.errors import (
 )
 from dashscope import AsyncClient, Client
 from dashscope.errors import DashScopeError, SdkError
+from dashscope.resources.fine_tunes import FineTune
 from dashscope.types.common import JobStatus
 
 BASE_URL = "https://api.test.local/api/v1"
@@ -425,6 +428,201 @@ async def test_async_jobs_wait_returns_error_envelope_in_compat_mode():
     assert job.is_error is True
     assert job.code == "InvalidApiKey"
     assert job.request_id == "req-x"
+
+
+def test_jobs_wait_does_not_fetch_after_budget_expires(monkeypatch):
+    """A poll whose sleep exhausted the budget must not dispatch a request.
+
+    A fetch fired past the deadline escapes the wait timeout: an unset
+    per-request timeout resolves to the client default (300s plus
+    retries), so ``wait(timeout=...)`` would overshoot by a whole request
+    cycle. The deadline is enforced before dispatch, matching the
+    audio.asr wait contract.
+    """
+    requests = []
+    now = [10.0]
+    sleeps = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-1",
+                "output": {"job_id": "ft-1", "status": "SUCCEEDED"},
+            },
+        )
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(
+        "dashscope.resources.reinforcement_learning.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    monkeypatch.setattr(
+        "dashscope.transport._deadline.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    client = _make_client(handler)
+    with pytest.raises(DashScopeError, match="timed out"):
+        client.rl.jobs.wait(
+            FineTune(job_id="ft-1", status="RUNNING"),
+            timeout=0.5,
+            poll_interval=1,
+            _sleep=sleep,
+        )
+    assert requests == []
+    assert sleeps == [0.5]
+
+
+@pytest.mark.asyncio
+async def test_async_jobs_wait_does_not_fetch_after_budget_expires(
+    monkeypatch,
+):
+    """Async twin: the deadline is enforced before dispatch."""
+    requests = []
+    now = [10.0]
+    sleeps = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-1",
+                "output": {"job_id": "ft-1", "status": "SUCCEEDED"},
+            },
+        )
+
+    async def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(
+        "dashscope.resources.reinforcement_learning.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    monkeypatch.setattr(
+        "dashscope.transport._deadline.time",
+        SimpleNamespace(monotonic=lambda: now[0]),
+    )
+    client = _make_async_client(handler)
+    with pytest.raises(DashScopeError, match="timed out"):
+        await client.rl.jobs.wait(
+            FineTune(job_id="ft-1", status="RUNNING"),
+            timeout=0.5,
+            poll_interval=1,
+            _sleep=sleep,
+        )
+    await client.aclose()
+    assert requests == []
+    assert sleeps == [0.5]
+
+
+def test_jobs_wait_caps_each_poll_to_remaining_budget(monkeypatch):
+    """Each poll caps its HTTP phase timeouts to the remaining budget.
+
+    This checks the timeout values passed to the transport, not the
+    total duration of a blocking synchronous request.
+    """
+    requests = []
+    statuses = iter(["RUNNING", "SUCCEEDED"])
+    now = [10.0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    def handler(request):
+        requests.append(request.extensions["timeout"])
+        now[0] += 0.25
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-1",
+                "output": {"job_id": "ft-1", "status": next(statuses)},
+            },
+        )
+
+    clock = SimpleNamespace(monotonic=lambda: now[0], sleep=sleep)
+    monkeypatch.setattr(
+        "dashscope.resources.reinforcement_learning.time",
+        clock,
+    )
+    monkeypatch.setattr("dashscope.transport._deadline.time", clock)
+    http_client = httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+        timeout=5,
+    )
+    client = Client(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        job = client.rl.jobs.wait(
+            "ft-1",
+            timeout=2,
+            poll_interval=1,
+            _sleep=sleep,
+        )
+        assert job.succeeded is True
+    finally:
+        client.close()
+        http_client.close()
+    assert requests[0] == dict.fromkeys(
+        ("connect", "read", "write", "pool"),
+        2.0,
+    )
+    assert requests[1] == dict.fromkeys(
+        ("connect", "read", "write", "pool"),
+        0.75,
+    )
+
+
+@pytest.mark.asyncio
+async def test_async_jobs_wait_deadline_cancels_in_flight_poll():
+    """The wait deadline cancels a poll that is still in flight.
+
+    Without the budget threaded into ``fetch``, a hung poll outlives
+    ``wait(timeout=...)`` until the per-request (or client) timeout
+    fires; the deadline must bound the whole poll instead.
+    """
+    cancelled = asyncio.Event()
+
+    async def handler(request):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    http_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+    )
+    client = AsyncClient(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        # Outer timeout keeps the regression bounded if the waiter
+        # accidentally leaves the HTTP request unbounded again.
+        with pytest.raises(DashScopeError, match="timed out"):
+            await asyncio.wait_for(
+                client.rl.jobs.wait(
+                    FineTune(job_id="ft-1", status="RUNNING"),
+                    timeout=0.2,
+                    poll_interval=0,
+                ),
+                timeout=2,
+            )
+        assert cancelled.is_set()
+    finally:
+        await client.aclose()
+        await http_client.aclose()
 
 
 def test_test_functions_resolves_string_functype(fake_agentic_rl):

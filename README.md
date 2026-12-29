@@ -410,6 +410,7 @@ client = dashscope.Client(region="ap-southeast-1", workspace="ws-xxx123")
 Notes:
 
 - **No workspace configured?** The SDK falls back to the legacy shared gateway (`https://dashscope.aliyuncs.com` for Beijing) and emits a `UserWarning`. It works, but the workspace-scoped gateway is recommended for performance and stability.
+- **Region labels, not a fixed whitelist.** `region=` must be a lowercase DNS label (`cn-beijing`, `ap-southeast-1`, …). With a `workspace` set, any well-formed label is accepted — a newly launched region works before an SDK upgrade, and an unknown one only emits a `UserWarning`. Without a `workspace`, the region needs a known shared-gateway mapping.
 - WebSocket-based realtime APIs (realtime speech, multimodal dialog) are served in `cn-beijing` and `ap-southeast-1`.
 - Batch inference, fine-tuning and application development are currently available in `cn-beijing` and `ap-southeast-1`.
 - `base_url=` (or `DASHSCOPE_BASE_URL`) overrides everything — the escape hatch for custom/private gateways; it does not require a workspace.
@@ -439,6 +440,15 @@ Every capability is a resource on the client. Sync and async clients expose the 
 | Models | `client.models.list/get(...)` | [`models/models.py`](examples/01_atomic_capabilities/models/models.py) |
 | Fine-tuning | `client.fine_tunes.create/get/list/wait/cancel/delete(...)` | [`fine_tuning/fine_tunes.py`](examples/01_atomic_capabilities/fine_tuning/fine_tunes.py) |
 | Model deployments | `client.deployments.create/scale/list/delete(...)` | [`fine_tuning/`](examples/01_atomic_capabilities/fine_tuning/) |
+| Model limits & permissions | `client.models.limits.get(model)` / `client.models.permissions.get(model)` / `client.models.is_available(model)` | [`models/model_limits.py`](examples/01_atomic_capabilities/models/model_limits.py) |
+| Batch (file input) | `client.batches.files.upload(...)` → `client.batches.create/wait/download_output(...)` | [`batch/batch_jobs.py`](examples/01_atomic_capabilities/batch/batch_jobs.py) |
+| Batch Chat (single request, queued) | `client.batch_chat.completions.create(...)` | [`batch/batch_chat.py`](examples/01_atomic_capabilities/batch/batch_chat.py) |
+| Responses API (stored, streamable) | `client.responses.create/get/delete(...)`, `.input_items.list(...)` | [`responses/responses.py`](examples/01_atomic_capabilities/responses/responses.py) |
+| Conversations (server-side history) | `client.conversations.create/update/delete(...)`, `.items.list(...)` | [`responses/conversations.py`](examples/01_atomic_capabilities/responses/conversations.py) |
+| Anthropic Messages | `client.messages.create(...)` (native content blocks, SSE streaming) | [`messages/anthropic_messages.py`](examples/01_atomic_capabilities/messages/anthropic_messages.py) |
+| Model compression (quantization) | `client.fine_tunes.compress.templates.list(...)` / `.jobs.create/wait/logs(...)` | [`fine_tuning/compress.py`](examples/01_atomic_capabilities/fine_tuning/compress.py) |
+| Control plane (read-only, RAM credentials) | `dashscope.management.ManagementClient(...)` — `.workspaces` / `.api_keys` / `.billing` / `.token_plan` (`pip install 'dashscope[management]'`) | [`02_advanced_engineering/management_client.py`](examples/02_advanced_engineering/management_client.py) |
+| Cross-region discovery | `dashscope.RegionRouter(clients, allow_cross_region=True).models.available_regions(model)` | [`02_advanced_engineering/region_router.py`](examples/02_advanced_engineering/region_router.py) |
 | Agentic RL | `client.rl` (`.jobs`, `register_functions`, `upload_data`) | [`fine_tuning/reinforcement_learning.py`](examples/01_atomic_capabilities/fine_tuning/reinforcement_learning.py) |
 | Model Studio applications | `client.apps.completions.create(...)` | [`applications/apps.py`](examples/01_atomic_capabilities/applications/apps.py) |
 | AgentStudio (agents, sessions, memory) | `client.agentstudio` | [`03_agent_recipes/agentstudio.py`](examples/03_agent_recipes/agentstudio.py) |

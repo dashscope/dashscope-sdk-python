@@ -41,6 +41,10 @@ class _BridgeTransport:
         self._transport = transport
         self._loop = loop
 
+    @property
+    def user_agent(self) -> str:
+        return self._transport.user_agent
+
     def request(self, *args, **kwargs):
         return asyncio.run_coroutine_threadsafe(
             self._transport.request(*args, **kwargs),

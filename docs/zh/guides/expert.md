@@ -73,9 +73,11 @@ dashscope -k sk-xxx expert "如何上传文件？"
 
 ## 故障排查
 
-- **运行 `dashscope` 只打印安装提示** —— 缺少 `expert` extra（或
-  Python 低于 3.10）。在 Python 3.10+ 下执行
-  `pip install -U "dashscope[expert]"`。
+- **Python 3.9 无法安装或启动助手** —— `expert`、`expert-all` 及其兼容别名
+  `acli`、`acli-all` 需要 Python 3.10+。基础 `dashscope` 包和普通 CLI 子命令仍支持
+  Python 3.9。
+- **使用 Python 3.10+ 仍收到安装提示** —— 在该环境中运行
+  `python -m pip install -U "dashscope[expert]"` 安装助手。
 - **提示 `dashscope-agenticx` 已安装但不兼容** —— 运行时未提供本
   SDK 期望的接口。执行 `pip install -U "dashscope[expert]"` 升级；
   仍无法解决请反馈该不匹配问题。

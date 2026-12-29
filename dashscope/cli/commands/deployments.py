@@ -52,26 +52,37 @@ POLL_INTERVAL = 30.0
 _PENDING_STATUSES = {"PENDING", "DEPLOYING"}
 
 
+def _deadline_remaining(deadline: Any) -> float:
+    """Deadline check surfaced as a CLI error, not an SDK exception."""
+    from dashscope.errors import DashScopeError
+
+    try:
+        return deadline.remaining()
+    except DashScopeError as exc:
+        raise CliError(SERVER, exc.message) from exc
+
+
 def _wait_for_deployment(
     client: Any,
     deployment: Any,
     deployed_model: Optional[str],
     timeout: float,
 ) -> Any:
+    from dashscope.transport._deadline import PollDeadline
+
     name = deployed_model or getattr(deployment, "deployed_model", None)
     if not name:
         raise CliError(SERVER, "deployment response has no deployed_model")
-    deadline = time.monotonic() + timeout
+    deadline = PollDeadline(timeout, f"deployment {name}")
     current = deployment
     while getattr(current, "status", None) in _PENDING_STATUSES:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise CliError(
-                SERVER,
-                f"timed out after {timeout}s waiting for deployment {name}",
-            )
+        remaining = _deadline_remaining(deadline)
         time.sleep(min(POLL_INTERVAL, remaining))
-        current = client.deployments.get(name)
+        _deadline_remaining(deadline)
+        # The deadline threads into ``get`` so each poll's HTTP phases
+        # (and retries) are capped to the budget left, not the client
+        # default.
+        current = client.deployments.get(name, _deadline=deadline)
     return current
 
 
@@ -128,7 +139,10 @@ def build_app() -> typer.Typer:
         timeout: float = typer.Option(
             DEFAULT_WAIT_TIMEOUT,
             "--timeout",
-            help="With --wait, how long to block before giving up (seconds).",
+            help=(
+                "Polling budget in seconds with --wait, after creation. "
+                "Each poll's request is capped to the budget left."
+            ),
         ),
     ) -> None:
         """Create a deployment."""
@@ -181,7 +195,10 @@ def build_app() -> typer.Typer:
         timeout: float = typer.Option(
             DEFAULT_WAIT_TIMEOUT,
             "--timeout",
-            help="How long to block before giving up (seconds).",
+            help=(
+                "Polling budget in seconds, after the initial lookup. "
+                "Each poll's request is capped to the budget left."
+            ),
         ),
     ) -> None:
         """Wait until a deployment leaves PENDING/DEPLOYING."""

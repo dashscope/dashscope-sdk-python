@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -303,6 +304,7 @@ def test_wait_times_out(monkeypatch, wait_clock):
         return httpx.Response(200, json=_job_body("RUNNING"))
 
     monkeypatch.setattr("dashscope.resources._jobs.time", wait_clock)
+    monkeypatch.setattr("dashscope.transport._deadline.time", wait_clock)
     client = _make_client(handler)
     jobs = Jobs(client, "aigc")
     with pytest.raises(DashScopeError, match="timed out"):
@@ -716,41 +718,47 @@ async def test_non_asr_wait_terminal_snapshot_contract(
 @pytest.mark.parametrize("modality", ["images", "videos", "embeddings"])
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("raise_on_error", [False, True])
-async def test_non_asr_wait_allows_final_fetch_at_deadline(
+async def test_non_asr_wait_does_not_fetch_after_budget_expires(
     monkeypatch,
     wait_clock,
     modality,
     asynchronous,
     raise_on_error,
 ):
+    """A poll whose sleep exhausted the budget must not dispatch a request.
+
+    A fetch fired past the deadline escapes the wait timeout: an unset
+    per-request timeout resolves to the client default (300s plus
+    retries), so ``wait(timeout=...)`` would overshoot by a whole request
+    cycle. The deadline is enforced before dispatch, and every poll is
+    capped to the remaining budget (see the cap tests below).
+    """
     requests = []
 
     def handler(request):
         requests.append(request)
-        assert request.method == "GET"
-        assert request.url.path == "/api/v1/tasks/task-1"
-        assert wait_clock.monotonic() == 10.5
         return httpx.Response(200, json=_job_body("SUCCEEDED"))
 
     monkeypatch.setattr("dashscope.resources._jobs.time", wait_clock)
+    monkeypatch.setattr("dashscope.transport._deadline.time", wait_clock)
     client = (
         _make_async_client(handler, raise_on_error=raise_on_error)
         if asynchronous
         else _make_client(handler, raise_on_error=raise_on_error)
     )
     try:
-        result = getattr(client, modality).jobs.wait(
-            Job(task_id="task-1", status="RUNNING"),
-            timeout=0.5,
-            poll_interval=1,
-            _sleep=wait_clock.async_sleep
-            if asynchronous
-            else wait_clock.sleep,
-        )
-        if asynchronous:
-            result = await result
-        assert result.succeeded is True
-        assert len(requests) == 1
+        with pytest.raises(DashScopeError, match="timed out"):
+            result = getattr(client, modality).jobs.wait(
+                Job(task_id="task-1", status="RUNNING"),
+                timeout=0.5,
+                poll_interval=1,
+                _sleep=wait_clock.async_sleep
+                if asynchronous
+                else wait_clock.sleep,
+            )
+            if asynchronous:
+                await result
+        assert requests == []
         assert wait_clock.sleeps == [0.5]
     finally:
         if asynchronous:
@@ -844,6 +852,7 @@ async def test_asr_wait_does_not_fetch_after_budget_expires(
         return httpx.Response(200, json=_job_body("SUCCEEDED"))
 
     monkeypatch.setattr("dashscope.resources.audio.asr.time", wait_clock)
+    monkeypatch.setattr("dashscope.transport._deadline.time", wait_clock)
     client = (
         _make_async_client(handler, raise_on_error=raise_on_error)
         if asynchronous
@@ -870,6 +879,111 @@ async def test_asr_wait_does_not_fetch_after_budget_expires(
             await client.aclose()
         else:
             client.close()
+
+
+@pytest.mark.parametrize("modality", ["images", "videos", "embeddings", "asr"])
+def test_wait_caps_each_poll_to_remaining_budget(
+    monkeypatch,
+    wait_clock,
+    modality,
+):
+    """Each poll caps its HTTP phase timeouts to the remaining budget.
+
+    This checks the timeout values passed to the transport, not the
+    total duration of a blocking synchronous request.
+    """
+    requests = []
+    statuses = iter(["RUNNING", "SUCCEEDED"])
+
+    def handler(request):
+        requests.append(request.extensions["timeout"])
+        wait_clock.sleep(0.25)
+        return httpx.Response(200, json=_job_body(next(statuses)))
+
+    monkeypatch.setattr("dashscope.transport._deadline.time", wait_clock)
+    http_client = httpx.Client(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+        timeout=5,
+    )
+    client = Client(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        resource = (
+            client.audio.asr
+            if modality == "asr"
+            else getattr(client, modality)
+        )
+        job = resource.jobs.wait(
+            "task-1",
+            timeout=2,
+            poll_interval=1,
+            _sleep=wait_clock.sleep,
+        )
+        assert job.succeeded is True
+    finally:
+        client.close()
+        http_client.close()
+    assert requests[0] == dict.fromkeys(
+        ("connect", "read", "write", "pool"),
+        2.0,
+    )
+    assert requests[1] == dict.fromkeys(
+        ("connect", "read", "write", "pool"),
+        0.75,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("modality", ["images", "videos", "embeddings", "asr"])
+async def test_async_wait_deadline_cancels_in_flight_poll(modality):
+    """The wait deadline cancels a poll that is still in flight.
+
+    Without the budget threaded into ``fetch``, a hung poll outlives
+    ``wait(timeout=...)`` until the per-request (or client) timeout
+    fires; the deadline must bound the whole poll instead.
+    """
+    cancelled = asyncio.Event()
+
+    async def handler(request):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    http_client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url=BASE_URL,
+    )
+    client = AsyncClient(
+        api_key="sk-test",
+        base_url=BASE_URL,
+        http_client=http_client,
+    )
+    try:
+        resource = (
+            client.audio.asr
+            if modality == "asr"
+            else getattr(client, modality)
+        )
+        # Outer timeout keeps the regression bounded if the waiter
+        # accidentally leaves the HTTP request unbounded again.
+        with pytest.raises(DashScopeError, match="timed out"):
+            await asyncio.wait_for(
+                resource.jobs.wait(
+                    Job(task_id="task-1", status="RUNNING"),
+                    timeout=0.2,
+                    poll_interval=0,
+                ),
+                timeout=2,
+            )
+        assert cancelled.is_set()
+    finally:
+        await client.aclose()
+        await http_client.aclose()
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -927,8 +1041,6 @@ async def test_asr_wait_terminal_snapshot_contract(
 
 
 async def test_async_asr_wait_cancellation_stops_polling():
-    import asyncio
-
     requests = []
 
     def handler(request):
@@ -1041,3 +1153,170 @@ async def test_asr_transport_errors_are_not_suppressed(
             await client.aclose()
         else:
             client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    "task_id",
+    [
+        None,
+        "",
+        " ",
+        ".",
+        "..",
+        "../files/f",
+        "task/child",
+        "task%2fchild",
+        "task?x=1",
+        "task#fragment",
+        "task\n",
+        "https://other.test/tasks/id",
+    ],
+)
+@pytest.mark.asyncio
+async def test_task_ids_cannot_change_request_path(asynchronous, task_id):
+    def handler(_):
+        pytest.fail("invalid task ID must not reach the transport")
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler)
+    try:
+        for method in (
+            client.images.jobs.fetch,
+            client.videos.jobs.cancel,
+            client.embeddings.jobs.wait,
+        ):
+            with pytest.raises(
+                ValueError,
+                match="task_id must be a non-empty URL-safe identifier",
+            ):
+                result = method(task_id)
+                if asynchronous:
+                    await result
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_client_jobs_is_read_only_and_reuses_list_and_wait(asynchronous):
+    seen = []
+    statuses = iter(["RUNNING", "SUCCEEDED"])
+
+    def handler(req):
+        assert req.method == "GET"
+        assert req.headers["authorization"] == "Bearer sk-test"
+        assert req.headers["x-dashscope-sdk-client"].endswith("/dashscope2")
+        seen.append(req.url.path)
+        if req.url.path.endswith("/tasks"):
+            assert req.url.params["model_name"] == "sample-model"
+            page = int(req.url.params["page_no"])
+            return httpx.Response(
+                200,
+                json={
+                    "total": 2,
+                    "page_no": page,
+                    "page_size": 1,
+                    "data": [{"task_id": f"task-{page}", "status": "FAILED"}],
+                },
+            )
+        assert req.url.path == "/api/v1/tasks/task-1"
+        status = next(statuses, "SUCCEEDED")
+        return httpx.Response(
+            200,
+            json=_job_body(status, video_url="https://assets.test/video.mp4"),
+        )
+
+    factory = _make_async_client if asynchronous else _make_client
+    client = factory(handler, protocol="openai")
+    try:
+        assert not hasattr(client.jobs, "create")
+        assert not hasattr(client.jobs, "cancel")
+        page = client.jobs.list(model_name="sample-model", page_size=1)
+        if asynchronous:
+            page = await page
+        assert page.tasks[0].status == "FAILED"
+        next_page = (
+            await page.next_page_async() if asynchronous else page.next_page()
+        )
+        assert next_page.tasks[0].task_id == "task-2"
+        result = client.jobs.wait("task-1", poll_interval=0.001)
+        if asynchronous:
+            result = await result
+        assert result.video_url == "https://assets.test/video.mp4"
+        assert result.succeeded
+        raw = client.jobs.fetch("task-1", raw=True)
+        if asynchronous:
+            raw = await raw
+        assert raw.json()["output"]["task_status"] == "SUCCEEDED"
+    finally:
+        if asynchronous:
+            await client.aclose()
+        else:
+            client.close()
+    assert seen == ["/api/v1/tasks"] * 2 + ["/api/v1/tasks/task-1"] * 3
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("status", [307, 503])
+@pytest.mark.asyncio
+async def test_client_jobs_preserves_http_failure_without_redirect_or_poll(
+    asynchronous,
+    status,
+):
+    paths = []
+
+    def handler(req):
+        paths.append(str(req.url))
+        headers = {
+            "location": "https://other.test/",
+            "x-request-id": "req-failed",
+        }
+        return httpx.Response(
+            status,
+            headers=headers,
+            json={
+                "output": {"task_status": "SUCCEEDED"},
+                "data": [{"task_id": "unexpected"}],
+                "total": 99,
+            },
+        )
+
+    pool_class = httpx.AsyncClient if asynchronous else httpx.Client
+    client_class = AsyncClient if asynchronous else Client
+    pool = pool_class(
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+    )
+    client = client_class(
+        api_key="test",
+        base_url=BASE_URL,
+        http_client=pool,
+        raise_on_error=False,
+        max_retries=0,
+    )
+    try:
+        result = client.jobs.wait("task-1", timeout=1.0)
+        if asynchronous:
+            result = await result
+        assert result.status_code == status and result.is_error
+        assert result.request_id == "req-failed" and not result.succeeded
+        page = client.jobs.list()
+        if asynchronous:
+            page = await page
+        assert page.status_code == status and page.is_error
+        assert not page.tasks and not page.has_next_page()
+    finally:
+        if asynchronous:
+            await client.aclose()
+            await pool.aclose()
+        else:
+            client.close()
+            pool.close()
+    assert paths == [
+        f"{BASE_URL}/tasks/task-1",
+        f"{BASE_URL}/tasks?page_no=1&page_size=10",
+    ]

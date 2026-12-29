@@ -1173,3 +1173,209 @@ def test_audio_ws_call_auth_is_case_insensitive_and_isolated(family):
     assert second.get_list("authorization") == ["Bearer sk-test"]
     assert second.get_list("x-dashscope-workspace") == ["ws-test"]
     assert headers == original
+
+
+def test_tts_websocket_alias_is_sync_only():
+    tts = Client(api_key="test").audio.tts
+    assert tts.websocket is tts
+    assert tts.websocket.connect == tts.connect
+    assert tts.websocket.synthesize == tts.synthesize
+    assert tts.websocket.stream == tts.stream
+    assert not hasattr(AsyncClient(api_key="test").audio.tts, "websocket")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_transcription_list_and_cancel_use_native_task_contract(
+    asynchronous,
+):
+    calls = []
+
+    def handler(req):
+        calls.append(req.method)
+        assert req.headers["x-dashscope-sdk-client"].endswith("/audio2")
+        assert req.headers["authorization"] == "Bearer per-call-test"
+        if req.method == "GET":
+            assert req.url.path == "/api/v1/tasks"
+            assert req.url.params["model_name"] == "paraformer-v2"
+            return httpx.Response(
+                200,
+                json={"data": [{"task_id": "task-1", "status": "PENDING"}]},
+            )
+        assert req.url.path == "/api/v1/tasks/task-1/cancel"
+        return httpx.Response(200, json={"request_id": "cancel-receipt"})
+
+    if asynchronous:
+        async with _make_async_client(handler) as client:
+            jobs = client.audio.asr.jobs
+            page = await jobs.list(
+                model_name="paraformer-v2",
+                api_key="per-call-test",
+            )
+            receipt = await jobs.cancel(
+                "task-1",
+                api_key="per-call-test",
+                raw=True,
+            )
+    else:
+        with _make_client(handler) as client:
+            jobs = client.audio.asr.jobs
+            page = jobs.list(
+                model_name="paraformer-v2",
+                api_key="per-call-test",
+            )
+            receipt = jobs.cancel("task-1", api_key="per-call-test", raw=True)
+    assert page.tasks[0].task_id == "task-1"
+    assert receipt.json() == {"request_id": "cancel-receipt"}
+    assert calls == ["GET", "POST"]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("status", [307, 503])
+@pytest.mark.asyncio
+async def test_transcription_cancel_does_not_replay_by_default(
+    asynchronous,
+    status,
+):
+    paths = []
+
+    def handler(req):
+        paths.append(req.url.path)
+        return httpx.Response(status, headers={"location": "/not-a-task"})
+
+    if asynchronous:
+        async with _make_async_client(handler, max_retries=2) as client:
+            raw = await client.audio.asr.jobs.cancel("task-1", raw=True)
+    else:
+        with _make_client(handler, max_retries=2) as client:
+            raw = client.audio.asr.jobs.cancel("task-1", raw=True)
+    assert raw.status_code == status
+    assert paths == ["/api/v1/tasks/task-1/cancel"]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("legacy_model", [False, True])
+@pytest.mark.asyncio
+async def test_qwen_filetrans_body_depends_on_model(
+    asynchronous,
+    legacy_model,
+):
+    url = "https://media.test/sample.wav"
+    context = [
+        {
+            "role": "user",
+            "content": [{"type": "input_text", "text": "A product name"}],
+        },
+    ]
+    model = (
+        "qwen3-asr-flash-filetrans"
+        if legacy_model
+        else "qwen-audio-3.1-asr-flash-filetrans"
+    )
+    expected_input = (
+        {"file_url": url}
+        if legacy_model
+        else {"file_urls": [url], "context": context}
+    )
+    calls = []
+
+    def handler(req):
+        calls.append(req.method)
+        if req.method == "POST":
+            assert req.url.path == TRANSCRIPTION_PATH
+            assert req.headers["x-dashscope-async"] == "enable"
+            assert json.loads(req.content)["input"] == expected_input
+            return httpx.Response(200, json=_task_body("PENDING"))
+        assert not req.content
+        return httpx.Response(200, json=_task_body("SUCCEEDED"))
+
+    kwargs = {"model": model, "context": None if legacy_model else context}
+    if asynchronous:
+        async with _make_async_client(handler) as client:
+            result = await client.audio.asr.transcribe(
+                [url],
+                poll_interval=0.001,
+                **kwargs,
+            )
+    else:
+        with _make_client(handler) as client:
+            result = client.audio.asr.transcribe(
+                [url],
+                poll_interval=0.001,
+                **kwargs,
+            )
+    assert result.succeeded
+    assert calls == ["POST", "GET"]
+
+
+def test_old_qwen_filetrans_requires_single_url():
+    def unexpected(req):
+        pytest.fail(f"unexpected request: {req.url.path}")
+
+    with _make_client(unexpected) as client:
+        with pytest.raises(ValueError, match="exactly one"):
+            client.audio.asr.jobs.create(
+                model="qwen3-asr-flash-filetrans",
+                file_urls=[
+                    "https://media.test/a.wav",
+                    "https://media.test/b.wav",
+                ],
+            )
+
+
+@pytest.mark.parametrize("fun_flash", [False, True])
+def test_non_realtime_asr_returns_directly_on_multimodal_chat(fun_flash):
+    url = "https://media.test/sample.wav"
+    part = {"type": "input_audio", "input_audio": {"data": url}}
+    content = [part] if fun_flash else [{"audio": url}]
+    messages = [{"role": "user", "content": content}]
+    model = "fun-asr-flash-2026-06-15" if fun_flash else "qwen3-asr-flash"
+    parameters = (
+        {"format": "wav", "sample_rate": "16000"}
+        if fun_flash
+        else {"asr_options": {"enable_itn": False}}
+    )
+
+    def handler(req):
+        assert (
+            req.url.path
+            == "/api/v1/services/aigc/multimodal-generation/generation"
+        )
+        assert "x-dashscope-async" not in req.headers
+        body = json.loads(req.content)
+        assert body["model"] == model
+        assert body["input"]["messages"] == messages
+        assert all(
+            body["parameters"][key] == value
+            for key, value in parameters.items()
+        )
+        return httpx.Response(
+            200,
+            json={
+                "output": {
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": [{"text": "A transcript"}],
+                            },
+                        },
+                    ],
+                },
+            },
+        )
+
+    with _make_client(handler) as client:
+        if fun_flash:
+            result = client.multimodal.chat.create(
+                model=model,
+                extra_input={"messages": messages},
+                parameters=parameters,
+            )
+        else:
+            result = client.multimodal.chat.create(
+                model=model,
+                messages=messages,
+                parameters=parameters,
+            )
+    assert result.choices[0].message.content == "A transcript"

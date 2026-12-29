@@ -100,7 +100,15 @@ examples/
 | `audio/tingwu.py` | 听悟离线任务与实时会话 |
 | `image_video_synthesis/images.py` | 图像生成：一键生成并等待 + 手动 jobs 流程 |
 | `image_video_synthesis/videos.py` | 视频生成：一键生成并等待 + 手动 jobs 流程 |
+| `image_video_synthesis/happyhorse.py` | HappyHorse 视频任务：text / i2v / reference / edit 四种模式 |
+| `image_video_synthesis/image_reference.py` | Vidu 参考图生图任务（官方模型 ID，messages 契约） |
+| `image_video_synthesis/video_i2v.py` | wan2.7 图生视频：`image_url` 简写（可选尾帧） |
+| `image_video_synthesis/image_edit.py` | wanx2.1-imageedit 风格化（image2image 编辑路由） |
+| `image_video_synthesis/video_humanoid.py` | 数字人：人脸检测、wan2.2-s2v、videoretalk |
+| `image_video_synthesis/image_openai.py` | OpenAI 兼容图像生成 / 编辑（`generate_openai`） |
+| `image_video_synthesis/upload_media.py` | 上传本地素材，打印临时 `oss://` 输入地址 |
 | `embeddings/embeddings.py` | 文本向量（含批量任务入口说明） |
+| `embeddings/embeddings_openai.py` | OpenAI 兼容文本向量（`create_openai`） |
 | `rerank/rerank.py` | 文档重排 |
 | `decision/decision.py` | 决策模型（System One）：一次调用对业务状态回答类型化的 choice / noul / score 问题 |
 | `files/files.py` | 文件管理：上传 / 列表 / 查询 / 删除 |
@@ -108,6 +116,13 @@ examples/
 | `fine_tuning/fine_tunes.py` | 微调任务：list / get、create / wait / delete（取消注释即可运行） |
 | `fine_tuning/reinforcement_learning.py` | 智能体 RL：任务 list / get；注册函数 -> 上传数据 -> create / wait / delete（取消注释即可运行） |
 | `models/models.py` | 模型列表与详情 |
+| `models/model_limits.py` | 模型限额与授权：只读查询当前地域 / 工作空间的配额与授权状态 |
+| `batch/batch_jobs.py` | Batch 批量（文件输入）：列出批量文件 / 任务；完整的上传 -> 创建 -> 等待 -> 下载流程（取消注释即可运行） |
+| `batch/batch_chat.py` | Batch Chat：走批量网关排队、同步返回的折扣单请求对话 |
+| `responses/responses.py` | Responses API：可存储响应、通过 `previous_response_id` 多轮、SSE 流式 |
+| `responses/conversations.py` | Conversations：Responses API 的服务端历史 |
+| `messages/anthropic_messages.py` | Anthropic Messages：通过 `client.messages` 使用原生类型化内容块与 SSE 流式 |
+| `fine_tuning/compress.py` | 模型压缩（量化）：列出模板；压缩任务生命周期（取消注释即可运行） |
 
 ## 02_advanced_engineering —— 进阶工程
 
@@ -116,6 +131,9 @@ examples/
 | `local_mock_debugging.py` | 注入 `httpx.MockTransport`，零成本离线跑通成功路径与错误路径（400 / 限流 / 内容安全）；把 `_mock_client()` 换成 `dashscope.Client()` 即可打真实网关 | 否 |
 | `client_side_cache.py` | 客户端语义缓存：向量 + 余弦相似度捕获重复/近似问题，命中即直接返回不调模型，直接省 token | 是（仅缓存未命中时） |
 | `circuit_breaker_retry.py` | 熔断器 + 多地域容灾：在 SDK 内置的 Retry-After 退避之上，按地域 CLOSED/OPEN/HALF_OPEN 熔断并自动切换；演示用 mock transport（主地域 503、副地域 200），离线可运行 | 否 |
+| `management_client.py` | 管控面：通过 `ManagementClient` 只读查询 RAM OpenAPI（工作空间 / API Key / 账单 / TokenPlan）。需 `pip install 'dashscope[management]'` 与阿里云 AK/STS 凭证——不是 DashScope API Key | 是 |
+| `region_router.py` | 跨地域发现：基于显式提供的分地域 `Client`，通过 `RegionRouter` 查询哪些地域提供某模型。仅做发现——不做推理路由、不自动回退 | 是 |
+| `async_task_query.py` | 统一只读任务查询：对任意原生资源保存的任务 ID 使用 `client.jobs.fetch` / `list` / `wait`；`--wait` 退避轮询直到任务结束 | 是 |
 
 ## 03_agent_recipes —— Agent 配方
 

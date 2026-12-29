@@ -26,6 +26,7 @@ from typing import (
     Mapping,
     Optional,
     Union,
+    cast,
     overload,
 )
 
@@ -40,8 +41,10 @@ from dashscope.resources._jobs import (
     FAILED,
     AsyncJobs,
     Job,
+    JobList,
     Jobs,
 )
+from dashscope.transport._deadline import PollDeadline
 from dashscope.transport.ws import (
     Connector,
     EVENT_GENERATED,
@@ -72,10 +75,22 @@ MODULE = "audio"
 FILE_CHUNK_SIZE = 12800
 
 
-def _input_for(file_urls: List[str]) -> Dict[str, Any]:
+def _input_for(
+    model: str,
+    file_urls: List[str],
+    context: Optional[List[Dict[str, Any]]],
+) -> Dict[str, Any]:
     if not file_urls:
         raise ValueError("file_urls must not be empty")
-    return {"file_urls": list(file_urls)}
+    if model == "qwen3-asr-flash-filetrans":
+        if len(file_urls) != 1:
+            raise ValueError(f"{model} requires exactly one file URL")
+        data: Dict[str, Any] = {"file_url": file_urls[0]}
+    else:
+        data = {"file_urls": list(file_urls)}
+    if context is not None:
+        data["context"] = list(context)
+    return data
 
 
 def _stream_file_frames(
@@ -135,6 +150,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -154,6 +170,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -172,6 +189,7 @@ class TranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -188,7 +206,7 @@ class TranscriptionJobs:
         """
         return self._jobs.create(
             model=model,
-            input=_input_for(file_urls),
+            input=_input_for(model, file_urls, context),
             parameters={} if parameters is None else parameters,
             resources=_phrase_resources(phrase_id),
             timeout=timeout,
@@ -263,6 +281,158 @@ class TranscriptionJobs:
             raw=raw,
         )
 
+    @overload
+    def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[False] = False,
+    ) -> Job:
+        ...
+
+    @overload
+    def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: bool = False,
+    ) -> Union[Job, "APIResponse"]:
+        """Cancel a PENDING task when the model supports cancellation.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return self._jobs.cancel(
+            task_id,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
+    @overload
+    def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[False] = False,
+    ) -> JobList:
+        ...
+
+    @overload
+    def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[JobList, "APIResponse"]:
+        """List native tasks; pass ``model_name`` to filter for transcription.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return self._jobs.list(
+            start_time=start_time,
+            end_time=end_time,
+            model_name=model_name,
+            api_key_id=api_key_id,
+            region=region,
+            status=status,
+            page_no=page_no,
+            page_size=page_size,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
     def wait(
         self,
         job: Union[Job, str],
@@ -278,48 +448,44 @@ class TranscriptionJobs:
         max_retries: Optional[int] = None,
         _sleep: Optional[Callable[[float], Any]] = None,
     ) -> Job:
-        """Poll with backoff, without starting another poll after the deadline."""
+        """Poll with backoff under one wait budget.
+
+        Like :meth:`dashscope.resources._jobs.TaskQueries.wait`, this
+        caps HTTP I/O phase timeouts to the time left before each attempt
+        and does not start a poll after the budget expires. A blocking
+        synchronous request can still outlast the budget.
+        """
         task_id = job.task_id if isinstance(job, Job) else job
         sleep_fn = _sleep or time.sleep
-        deadline = time.monotonic() + timeout
-        current = (
-            job
-            if isinstance(job, Job)
-            else self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
+        deadline = PollDeadline(timeout, f"task {task_id}")
+
+        def poll() -> Job:
+            deadline.remaining()
+            result = cast(
+                Job,
+                self._jobs.fetch(
+                    task_id,
+                    api_key=api_key,
+                    workspace=workspace,
+                    extra_headers=extra_headers,
+                    extra_query=extra_query,
+                    extra_body=extra_body,
+                    max_retries=max_retries,
+                    _deadline=deadline,
+                ),
             )
-        )
+            deadline.remaining()
+            return result
+
+        current = job if isinstance(job, Job) else poll()
         interval = poll_interval
         while not current.finished:
             # Compat-mode error envelopes have no terminal task status.
             if current.is_error:
                 return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
-            sleep_fn(min(interval, remaining))
-            if time.monotonic() >= deadline:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
+            sleep_fn(min(interval, deadline.remaining()))
             interval = min(interval * 2, max_interval)
-            current = self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
+            current = poll()
         return _check_terminal(
             current,
             raise_on_error=self._client.raise_on_error,
@@ -339,6 +505,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -358,6 +525,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -376,6 +544,7 @@ class AsyncTranscriptionJobs:
         file_urls: List[str],
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: Optional[float] = None,
         api_key: Optional[str] = None,
         workspace: Optional[str] = None,
@@ -392,7 +561,7 @@ class AsyncTranscriptionJobs:
         """
         return await self._jobs.create(
             model=model,
-            input=_input_for(file_urls),
+            input=_input_for(model, file_urls, context),
             parameters={} if parameters is None else parameters,
             resources=_phrase_resources(phrase_id),
             timeout=timeout,
@@ -467,6 +636,158 @@ class AsyncTranscriptionJobs:
             raw=raw,
         )
 
+    @overload
+    async def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[False] = False,
+    ) -> Job:
+        ...
+
+    @overload
+    async def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    async def cancel(
+        self,
+        task_id: str,
+        *,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = 0,
+        raw: bool = False,
+    ) -> Union[Job, "APIResponse"]:
+        """Cancel a PENDING task when the model supports cancellation.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return await self._jobs.cancel(
+            task_id,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
+    @overload
+    async def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[False] = False,
+    ) -> JobList:
+        ...
+
+    @overload
+    async def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: Literal[True],
+    ) -> "APIResponse":
+        ...
+
+    async def list(  # pylint: disable=redefined-builtin
+        self,
+        *,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+        model_name: Optional[str] = None,
+        api_key_id: Optional[str] = None,
+        region: Optional[str] = None,
+        status: Optional[str] = None,
+        page_no: int = 1,
+        page_size: int = 10,
+        timeout: Optional[float] = None,
+        api_key: Optional[str] = None,
+        workspace: Optional[str] = None,
+        extra_headers: Optional[Mapping[str, str]] = None,
+        extra_query: Optional[Mapping[str, Any]] = None,
+        extra_body: Optional[Mapping[str, Any]] = None,
+        max_retries: Optional[int] = None,
+        raw: bool = False,
+    ) -> Union[JobList, "APIResponse"]:
+        """List native tasks; pass ``model_name`` to filter for transcription.
+
+        ``raw=True`` returns the :class:`~dashscope.transport.APIResponse`
+        of the underlying call before any error check.
+        """
+        return await self._jobs.list(
+            start_time=start_time,
+            end_time=end_time,
+            model_name=model_name,
+            api_key_id=api_key_id,
+            region=region,
+            status=status,
+            page_no=page_no,
+            page_size=page_size,
+            api_key=api_key,
+            workspace=workspace,
+            timeout=timeout,
+            extra_headers=extra_headers,
+            extra_query=extra_query,
+            extra_body=extra_body,
+            max_retries=max_retries,
+            raw=raw,
+        )
+
     async def wait(
         self,
         job: Union[Job, str],
@@ -482,48 +803,46 @@ class AsyncTranscriptionJobs:
         max_retries: Optional[int] = None,
         _sleep: Optional[Callable[[float], Awaitable[None]]] = None,
     ) -> Job:
-        """Async twin of :meth:`TranscriptionJobs.wait`."""
+        """Poll under the same budget as :meth:`TranscriptionJobs.wait`.
+
+        Unlike the synchronous waiter, this requests cancellation of an
+        in-flight poll when the budget expires. Cancellation cleanup can
+        take additional time.
+        """
         task_id = job.task_id if isinstance(job, Job) else job
         sleep_fn = _sleep or asyncio.sleep
-        deadline = time.monotonic() + timeout
-        current = (
-            job
-            if isinstance(job, Job)
-            else await self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
-        )
+        deadline = PollDeadline(timeout, f"task {task_id}")
+
+        async def poll() -> Job:
+            # ``run_async`` bounds the whole poll, not just its
+            # individual I/O phases, cancelling a fetch still in flight
+            # when the deadline hits.
+            async def fetch() -> Job:
+                return cast(
+                    Job,
+                    await self._jobs.fetch(
+                        task_id,
+                        api_key=api_key,
+                        workspace=workspace,
+                        extra_headers=extra_headers,
+                        extra_query=extra_query,
+                        extra_body=extra_body,
+                        max_retries=max_retries,
+                        _deadline=deadline,
+                    ),
+                )
+
+            return await deadline.run_async(fetch)
+
+        current = job if isinstance(job, Job) else await poll()
         interval = poll_interval
         while not current.finished:
             # Compat-mode error envelopes have no terminal task status.
             if current.is_error:
                 return current
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
-            await sleep_fn(min(interval, remaining))
-            if time.monotonic() >= deadline:
-                raise DashScopeError(
-                    f"timed out after {timeout}s waiting for task {task_id}",
-                )
+            await sleep_fn(min(interval, deadline.remaining()))
             interval = min(interval * 2, max_interval)
-            current = await self.fetch(
-                task_id,
-                api_key=api_key,
-                workspace=workspace,
-                extra_headers=extra_headers,
-                extra_query=extra_query,
-                extra_body=extra_body,
-                max_retries=max_retries,
-            )
+            current = await poll()
         return _check_terminal(
             current,
             raise_on_error=self._client.raise_on_error,
@@ -779,6 +1098,7 @@ class Asr:
         model: str = "qwen-audio-3.1-asr-flash-filetrans",
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         submit_timeout: Optional[float] = None,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -800,6 +1120,7 @@ class Asr:
             file_urls=file_urls,
             parameters=parameters,
             phrase_id=phrase_id,
+            context=context,
             timeout=submit_timeout,
             api_key=api_key,
             workspace=workspace,
@@ -928,6 +1249,7 @@ class AsyncAsr:
         model: str = "qwen-audio-3.1-asr-flash-filetrans",
         parameters: Optional[Dict[str, Any]] = None,
         phrase_id: Optional[str] = None,
+        context: Optional[List[Dict[str, Any]]] = None,
         timeout: float = DEFAULT_WAIT_TIMEOUT,
         submit_timeout: Optional[float] = None,
         poll_interval: float = DEFAULT_POLL_INTERVAL,
@@ -949,6 +1271,7 @@ class AsyncAsr:
             file_urls=file_urls,
             parameters=parameters,
             phrase_id=phrase_id,
+            context=context,
             timeout=submit_timeout,
             api_key=api_key,
             workspace=workspace,

@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import httpx
 import pytest
@@ -55,6 +57,25 @@ def test_root_exports_current_implementation():
     ):
         assert hasattr(dashscope, name), name
         assert name in dashscope.__all__, name
+
+
+def test_region_router_types_are_reexported_by_the_root_stub():
+    stub = Path(dashscope.__file__).with_suffix(".pyi")
+    tree = ast.parse(stub.read_text(encoding="utf-8"))
+    exported = {
+        alias.name
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom)
+        and node.module == "dashscope.region_router"
+        for alias in node.names
+        if alias.asname == alias.name
+    }
+    assert {
+        "AsyncRegionRouter",
+        "ModelAvailability",
+        "RegionModelInfo",
+        "RegionRouter",
+    } <= exported
 
 
 def test_legacy_exports_untouched():

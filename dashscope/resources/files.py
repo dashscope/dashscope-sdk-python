@@ -213,6 +213,11 @@ def _is_valid_jsonl(file_path: str) -> bool:
     try:
         with open(file_path, encoding="utf-8") as f:
             for line in f:
+                # Blank lines are skipped, matching the batch row scanner
+                # (batches._validate_input_rows) so validate_input and the
+                # upload gate agree on the same file.
+                if not line.strip():
+                    continue
                 try:
                     json.loads(line)
                 except json.decoder.JSONDecodeError:
@@ -255,7 +260,7 @@ def _upload_form(file_path: str, description: Optional[str]):
 def _require_file_id(file_id: str) -> None:
     # An empty id would collapse the path to "/files/", silently hitting
     # the list endpoint (or a confusing gateway error); fail locally.
-    if not file_id or not file_id.strip():
+    if not isinstance(file_id, str) or not file_id.strip():
         raise ValueError("file_id must be a non-empty string")
 
 

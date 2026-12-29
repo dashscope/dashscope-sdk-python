@@ -15,6 +15,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
+        # The Linux legs cover the full supported CPython range (3.9-3.13).
         # ubuntu-latest (26.04) ships no CPython 3.9 build, so pin the
         # still-supported 3.9 leg to 24.04 and keep the rest on latest.
         include:
@@ -69,6 +70,7 @@ jobs:
 
       - name: Update setuptools
         run: |
+          # Windows pip.exe cannot replace itself; -m invocation works on all OSes.
           python -m pip install --upgrade pip
           pip install setuptools==68.2.2 wheel==0.41.2
 

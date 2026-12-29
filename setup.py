@@ -111,6 +111,9 @@ setuptools.setup(
         # Interactive AI assistant (DashScope SDK Expert); typer/rich are
         # core deps. `expert` is the canonical name; the `acli*` names below
         # are kept as backward-compatible aliases with identical deps.
+        # Keep AgenticX unconditional within these extras so its Python
+        # >=3.10 requirement rejects unsupported installs instead of silently
+        # skipping the assistant.
         "expert": ["dashscope-agenticx[tui]>=1.0.0,<2"],
         "expert-anthropic": ["anthropic>=0.40,<2"],
         "expert-openai": ["openai>=1.30,<4"],
@@ -137,6 +140,13 @@ setuptools.setup(
             "sounddevice>=0.4",
             "numpy>=1.20",
             "opencv-python-headless>=4.5",
+        ],
+        # RAM OpenAPI ManagementClient (read-only G1/G2/G5). The credential
+        # chain needs the 1.0.x model-based get_credential[_async] API;
+        # openapi_util supplies ACS3-HMAC-SHA256 V3 signing.
+        "management": [
+            "alibabacloud_credentials>=1.0.0",
+            "alibabacloud_openapi_util>=0.2.0",
         ],
         # Agentic RL reward/rollout function server and OTel observability
         # (dashscope.applications.finetune.reinforcement). Kept out of the

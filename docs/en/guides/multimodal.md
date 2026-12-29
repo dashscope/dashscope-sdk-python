@@ -32,3 +32,12 @@ with Client() as client:
     ```
 
 See [client resources](../reference/resources.md) for media and response types.
+
+## Read documents and tables with Qwen-OCR
+
+Native `multimodal.chat.create()` takes the task in `parameters["ocr_options"]`. `enable_rotate` is a boolean on the native image part, not a task parameter. With compatible `responses.create()`, use top-level `ocr_options=OcrOptions(task="document_parsing")` and an `input_image` item instead of the native nesting.
+
+??? example "Full example: native Qwen-OCR"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/multimodal_vision/ocr.py"
+    ```

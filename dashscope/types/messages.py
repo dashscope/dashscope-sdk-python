@@ -52,6 +52,8 @@ class ImagePart(BaseModel):
     # dropped cap silently changes token cost and model behaviour.
     min_pixels: Optional[int] = None
     max_pixels: Optional[int] = None
+    # OCR auto-rotation is a native image-part control.
+    enable_rotate: Optional[bool] = None
     cache_control: Optional[Dict[str, Any]] = None
 
 

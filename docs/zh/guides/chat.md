@@ -37,3 +37,41 @@ with Client() as client:
     ```
 
 参数、返回类型及传输选项见[对话 API](../reference/chat.md)与[协议适配器](../reference/protocols.md)。
+
+## Qwen-MT 文本翻译
+
+使用 `Client(protocol="openai")`，在 `extra_body["translation_options"]` 中设置源语种、目标语种及可选术语表。该字段在兼容请求体的顶层，不要塞进消息或原生 `parameters`。程序使用 `AsyncClient` 时，调用相同参数并 `await`。
+
+??? example "完整示例：带术语的文本翻译"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/text_generation/translate_text.py"
+    ```
+
+## Qwen-Deep-Research 阶段流
+
+用北京地域的原生 `chat.completions.create(stream=True, incremental_output=True)`。逐帧读取 `chunk.delta`：`phase` 和 `status` 是服务端扩展字段，`content` 是正文增量。示例只执行一轮；如果模型反问，人工确认后显式传回 `--clarification` 与 `--answer`。
+
+??? example "完整示例：深度研究阶段流"
+    ```python
+    --8<-- "examples/01_atomic_capabilities/text_generation/deep_research.py"
+    ```
+
+## 使用通义模型识别意图
+
+`tongyi-intent-detect-v3` 走 OpenAI 兼容 Chat Completions。在系统消息中描述意图识别要求和允许的工具或类别。模型可能把 `<tool_call>` 等标签作为**文本**放在消息内容里，不是 Chat 的结构化 `tool_calls`。应用应将其视为不可信输出，先用白名单和参数结构校验，再决定是否执行后续操作。
+
+```python
+from dashscope import Client
+
+with Client(protocol="openai") as client:
+    result = client.chat.completions.create(
+        model="tongyi-intent-detect-v3",
+        messages=[
+            {"role": "system", "content": "将请求分为账单或技术类。Response in INTENT_MODE."},
+            {"role": "user", "content": "我的文件上传失败了。"},
+        ],
+    )
+    print(result.choices[0].message.content)
+```
+
+`AsyncClient` 使用相同参数并加 `await`。旧模型 `opennlu-v1` 仍走独立的兼容入口 `dashscope.Understanding.call(...)`，不是这个 Chat 模型，也不走 `client.decision`。

@@ -355,6 +355,8 @@ class TingWu:
             resp.http_response,
         )
 
+    create = call
+
     def realtime(
         self,
         *,
@@ -496,3 +498,5 @@ class AsyncTingWu:
             ),
             resp.http_response,
         )
+
+    create = call

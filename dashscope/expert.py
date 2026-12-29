@@ -11,6 +11,7 @@ from rich.console import Console
 import dashscope
 
 err_console = Console(stderr=True)
+_PYTHON_VERSION = sys.version_info
 
 _EXPERT_PROFILE = "dashscope-sdk-expert"
 _DOWNLOAD_HINT = f"agenticx expert download {_EXPERT_PROFILE}"
@@ -109,6 +110,13 @@ def _maybe_offer_expert_download():
 
 def _route_to_expert(command, tui=None):
     """Run the AgenticX agent for bare ``dashscope`` or ``dashscope expert``."""
+    if _PYTHON_VERSION < (3, 10):
+        err_console.print(
+            "[red]Error:[/red] DashScope SDK Expert (ACLI) requires Python "
+            "3.10+. The base SDK and regular CLI commands still support "
+            "Python 3.9.",
+        )
+        sys.exit(2)
     try:
         from dashscope_agenticx.cli.handlers_key import _GUIDE_DOC, _doc_locale
         from dashscope_agenticx.ui.embedded import run
