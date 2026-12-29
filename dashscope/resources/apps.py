@@ -285,14 +285,20 @@ def _validate(app_id: Optional[str], prompt, messages) -> None:
         raise ValueError("prompt or messages is required")
 
 
+def _app_error_state(line: str, is_error: bool) -> bool:
+    if not line or line == "event":
+        return False
+    if line.startswith("event:"):
+        # SSE removes at most one space after the colon.
+        return line in ("event:error", "event: error")
+    return is_error
+
+
 def _sse_frames(response) -> Iterator[Any]:
     is_error = False
     for line in response.iter_lines():
-        if not line:
-            continue
-        if line.startswith("event:error"):
-            is_error = True
-        elif line.startswith("data:"):
+        is_error = _app_error_state(line, is_error)
+        if line.startswith("data:"):
             yield is_error, line[len("data:") :].strip()
             if is_error:
                 break
@@ -875,11 +881,8 @@ class AsyncAppCompletions:
         try:
             is_error = False
             async for line in response.aiter_lines():
-                if not line:
-                    continue
-                if line.startswith("event:error"):
-                    is_error = True
-                elif line.startswith("data:"):
+                is_error = _app_error_state(line, is_error)
+                if line.startswith("data:"):
                     data = line[len("data:") :].strip()
                     if is_error:
                         if self._client.raise_on_error:

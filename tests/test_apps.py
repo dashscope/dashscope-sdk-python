@@ -271,6 +271,65 @@ def _error_sse():
     )
 
 
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        "event:error_count\n",
+        "event:error\n\n",
+        "event:error\nevent:message\n",
+        "event:  error\n",
+    ],
+)
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_app_stream_non_error_events_continue(prefix, use_async):
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=prefix + _chunks_sse("one", "two"),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    options = {"app_id": "app-1", "prompt": "hi", "stream": True}
+    if use_async:
+        async with _make_async_client(handler) as client:
+            stream = await client.apps.completions.create(**options)
+            assert [text async for text in stream.text_stream] == [
+                "one",
+                "two",
+            ]
+    else:
+        with _make_client(handler) as client:
+            stream = client.apps.completions.create(**options)
+            assert list(stream.text_stream) == ["one", "two"]
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_app_stream_spaced_error_terminates_before_later_data(use_async):
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=_error_sse().replace("event:error", "event: error")
+            + _chunks_sse("unreachable"),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    options = {"app_id": "app-1", "prompt": "hi", "stream": True}
+    if use_async:
+        async with _make_async_client(handler, raise_on_error=False) as client:
+            stream = await client.apps.completions.create(**options)
+            chunks = [chunk async for chunk in stream]
+            assert len(chunks) == 2
+            assert chunks[-1].is_error
+            assert chunks[-1].code == "Throttling"
+    else:
+        with _make_client(handler) as client:
+            stream = client.apps.completions.create(**options)
+            with pytest.raises(RateLimitError):
+                list(stream)
+
+
 def test_create_streaming_yields_error_event_when_not_raising():
     def handler(request):
         return httpx.Response(
