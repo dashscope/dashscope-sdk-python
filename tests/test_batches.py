@@ -384,6 +384,43 @@ async def test_async_batch_id_percent_encoded_in_path():
 # --------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("files", [False, True])
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_next_page_replaces_initial_extra_query_cursor(files, use_async):
+    seen = []
+    query = {"after": "resume", "custom_filter": "keep"}
+
+    def handler(request):
+        params = request.url.params
+        seen.append((params.get("after"), params.get("custom_filter")))
+        # Limit the response count even if the client keeps sending "resume".
+        first = len(seen) == 1
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [{"id": "first" if first else "last"}],
+                "has_more": first,
+            },
+        )
+
+    if use_async:
+        async with _make_async_client(handler) as client:
+            resource = client.batches.files if files else client.batches
+            page = await resource.list(extra_query=query)
+            pages = [p async for p in page.iter_pages_async()]
+    else:
+        with _make_client(handler) as client:
+            resource = client.batches.files if files else client.batches
+            page = resource.list(extra_query=query)
+            pages = list(page.iter_pages())
+
+    assert seen == [("resume", "keep"), ("first", "keep")]
+    assert [p.items[0].id for p in pages] == ["first", "last"]
+    assert query == {"after": "resume", "custom_filter": "keep"}
+
+
 def test_list_cursor_pagination_uses_last_id():
     seen = []
 

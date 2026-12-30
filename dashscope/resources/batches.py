@@ -252,6 +252,15 @@ class Batch(ResponseBase):
 _PageT = TypeVar("_PageT", bound="_CursorPage")
 
 
+def _next_page_query(
+    extra_query: Optional[Mapping[str, Any]],
+) -> Optional[Mapping[str, Any]]:
+    # An initial override must not mask the cursor returned by the last page.
+    if not extra_query or "after" not in extra_query:
+        return extra_query
+    return {k: v for k, v in extra_query.items() if k != "after"}
+
+
 class _CursorPage(ResponseBase):
     """Shared cursor-page traversal for compatible-mode list endpoints.
 
@@ -1134,7 +1143,7 @@ class BatchFiles:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=_next_page_query(extra_query),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
@@ -1519,7 +1528,7 @@ class AsyncBatchFiles:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=_next_page_query(extra_query),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
@@ -1975,7 +1984,7 @@ class Batches:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=_next_page_query(extra_query),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
@@ -2541,7 +2550,7 @@ class AsyncBatches:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=_next_page_query(extra_query),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
