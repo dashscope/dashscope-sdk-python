@@ -801,7 +801,9 @@ class Models:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,
@@ -1331,7 +1333,9 @@ class AsyncModels:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,
@@ -1747,7 +1751,9 @@ class ModelLimits:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,
@@ -1961,7 +1967,9 @@ class AsyncModelLimits:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,
@@ -2194,7 +2202,9 @@ class ModelPermissions:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,
@@ -2432,7 +2442,9 @@ class AsyncModelPermissions:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,

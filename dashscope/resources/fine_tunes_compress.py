@@ -879,7 +879,9 @@ class CompressJobs:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,
@@ -1646,7 +1648,9 @@ class AsyncCompressJobs:
                 workspace=workspace,
                 extra_headers=extra_headers,
                 extra_query=next_page_query(
-                    extra_query, "page_no", "page_size"
+                    extra_query,
+                    "page_no",
+                    "page_size",
                 ),
                 extra_body=extra_body,
                 max_retries=max_retries,
