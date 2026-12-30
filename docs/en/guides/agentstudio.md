@@ -14,6 +14,79 @@ Use AgentStudio when the service should own the agent and its sessions. If your 
 
 The mounted client borrows the parent’s HTTP pool. The dedicated AgentStudio endpoint takes precedence over the inference base URL. Read requests use the configured retry budget; management writes (such as creating a session or starting a deployment run) are not automatically replayed by the SDK. After a timeout, check the resource before submitting again. `text_stream` yields assistant text only; iterate the events themselves for user messages and tool output. With `AsyncClient`, open the stream with `async with await studio.sessions.events.stream(session.id) as stream:`.
 
+## Deployments
+
+Each deployment run creates a session with the configured resources and sandbox
+settings. Updates apply to future sessions. With `AsyncClient`, await each call.
+
+Use `studio.deployments` with an existing agent ID (`agent_id`). This example
+mounts the `main` branch of a private HTTPS repository and a read-only built-in
+memory store. It keeps sandbox snapshots for two days.
+
+```python
+import os
+
+from dashscope.agentstudio import user_message
+
+deployment = studio.deployments.create(
+    name="project-report",
+    agent={"id": agent_id},
+    initial_events=[user_message("Prepare a project report.")],
+    resources=[
+        {
+            "type": "git_repository",
+            "url": os.environ["DASHSCOPE_GIT_URL"],
+            "authorization_token": os.environ["DASHSCOPE_GIT_TOKEN"],
+            "checkout": {"type": "branch", "name": "main"},
+            "mount_path": "/workspace/repo",
+        },
+        {
+            "type": "memory_store",
+            "provider": "default",
+            "memory_store_id": os.environ["DASHSCOPE_MEMORY_STORE_ID"],
+            "access": "read_only",
+        },
+    ],
+    sandbox={"enable_snapshot": True, "snapshot_persistent_seconds": 172800},
+)
+saved = studio.deployments.retrieve(deployment.id)
+print(saved.resources[0].has_authorization_token, saved.sandbox.enable_snapshot)
+```
+
+- **Git** — Omit `authorization_token` for a public repository. For the same
+  repository URL, omit the token on update to keep it or supply a new one to
+  replace it. Retrieve and list return only `has_authorization_token` for the credential.
+  An optional `mount_path` must be under `/workspace/`.
+- **Files** — Use type `file` with `file_id` and a `mount_path` under `/uploads/`.
+- **Memory** — Use one provider per deployment. Both providers require
+  `memory_store_id` and omit `mount_path`. The built-in provider is `default`.
+  Bailian (`agentstudio_memory`) requires `entity_id` (4–64 characters).
+  It also accepts `project_ids` (up to five distinct IDs), `profile_schema`
+  and `description`. Both support `instructions` and `access` (`read_only`
+  or `read_write`).
+- **Snapshots** — A Git mount always enables snapshots. When enabled, retention
+  defaults to three days. Set `snapshot_persistent_seconds` in seconds for 1–30 whole
+  days. Omit the retention when disabling snapshots.
+
+Omit `resources` on update to keep all mounts. Supplying a list replaces all
+mounts, and `resources=[]` removes them. The following update replaces
+both mounts with a Bailian memory store and disables snapshots.
+
+```python
+studio.deployments.update(
+    deployment.id,
+    resources=[
+        {
+            "type": "memory_store",
+            "provider": "agentstudio_memory",
+            "memory_store_id": os.environ["DASHSCOPE_BAILIAN_MEMORY_STORE_ID"],
+            "entity_id": "user-123",
+        },
+    ],
+    sandbox={"enable_snapshot": False},
+)
+```
+
 ## Sandbox, Harness Agents and Web UI
 
 `client.agentstudio.sandbox` mounts the Sandbox API on first use, sharing the AgentStudio endpoint and HTTP pool (the examples point `dashscope.Client(base_url=...)` at `DASHSCOPE_AGENTSTUDIO_URL`). It exposes `templates`, `sandboxes`, `agents` and `template_files`; `SandboxClient` / `AsyncSandboxClient` can also be created directly.

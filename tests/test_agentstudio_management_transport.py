@@ -11,6 +11,11 @@ import pytest
 
 from dashscope import AsyncClient, Client
 from dashscope.applications import agentstudio
+from dashscope.applications.agentstudio.types import (
+    DeploymentCreateParams,
+    DeploymentSandbox,
+    DeploymentUpdateParams,
+)
 from dashscope.errors import APIStatusError, APITimeoutError
 
 
@@ -50,6 +55,145 @@ async def _studio(asynchronous, handler, *, mounted=False, **options):
             ),
         )
         yield client.agentstudio if mounted else client
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.asyncio
+async def test_deployment_git_and_snapshot_round_trip(asynchronous):
+    git = {
+        "type": "git_repository",
+        "url": "https://example.test/org/repo.git",
+        "mount_path": "/workspace/repo",
+        "checkout": {"type": "branch", "name": "main"},
+    }
+    snapshot = {"enable_snapshot": True, "snapshot_persistent_seconds": 172800}
+    saved = {
+        "id": "depl_01",
+        "resources": [dict(git, has_authorization_token=True)],
+        "sandbox": snapshot,
+    }
+    bodies = []
+
+    def handler(request):
+        if request.method == "POST":
+            bodies.append(json.loads(request.content))
+        elif request.url.path.endswith("/deployments"):
+            return httpx.Response(200, json={"data": [saved]})
+        return httpx.Response(200, json=saved)
+
+    async with _studio(asynchronous, handler) as client:
+        created = await _result(
+            client.deployments.create(
+                name="demo",
+                agent={"id": "agent_01"},
+                initial_events=[agentstudio.user_message("Summarize")],
+                resources=[dict(git, authorization_token="test-token")],
+                sandbox=DeploymentSandbox(**snapshot),
+            ),
+        )
+        assert bodies[0]["resources"] == [
+            dict(git, authorization_token="test-token"),
+        ]
+        assert bodies[0]["sandbox"] == snapshot
+        retrieved = await _result(client.deployments.retrieve(created.id))
+        page = await _result(client.deployments.list())
+        for deployment in (created, retrieved, page.data[0]):
+            repo = deployment.resources[0]
+            assert repo.url == git["url"]
+            assert repo.mount_path == git["mount_path"]
+            assert repo.checkout == git["checkout"]
+            assert repo.has_authorization_token is True
+            assert "authorization_token" not in repo.to_dict()
+            assert isinstance(deployment.sandbox, DeploymentSandbox)
+            assert deployment.sandbox.to_dict() == snapshot
+
+        await _result(
+            client.deployments.update(
+                created.id,
+                resources=retrieved.resources,
+            ),
+        )
+        assert bodies[-1] == {"resources": [git]}
+        assert retrieved.resources[0].has_authorization_token is True
+
+        replacement = dict(git, authorization_token="replacement-token")
+        await _result(
+            client.deployments.update(created.id, resources=[replacement]),
+        )
+        assert bodies[-1] == {"resources": [replacement]}
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize(
+    "provider_fields",
+    [
+        {"provider": "default"},
+        {
+            "provider": "agentstudio_memory",
+            "entity_id": "user-123",
+            "project_ids": ["project-1"],
+            "profile_schema": "preferences",
+            "description": "Customer preferences",
+        },
+    ],
+)
+@pytest.mark.asyncio
+async def test_deployment_memory_and_snapshot_updates(
+    asynchronous,
+    provider_fields,
+):
+    memory = {
+        "type": "memory_store",
+        "memory_store_id": "store-1",
+        "access": "read_only",
+        "instructions": "Use saved preferences.",
+        **provider_fields,
+    }
+    bodies = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        return httpx.Response(200, json={"id": "depl_01", **body})
+
+    async with _studio(asynchronous, handler) as client:
+        updated = await _result(
+            client.deployments.update("depl_01", resources=[memory]),
+        )
+        assert bodies[-1] == {"resources": [memory]}
+        for field, value in memory.items():
+            assert getattr(updated.resources[0], field) == value
+
+        await _result(client.deployments.update("depl_01", name="renamed"))
+        assert bodies[-1] == {"name": "renamed"}
+        cleared = await _result(
+            client.deployments.update(
+                "depl_01",
+                resources=[],
+                sandbox={"enable_snapshot": False},
+            ),
+        )
+        assert bodies[-1] == {
+            "resources": [],
+            "sandbox": {"enable_snapshot": False},
+        }
+        assert cleared.resources == []
+        assert cleared.sandbox.enable_snapshot is False
+
+
+def test_deployment_credentials_are_excluded_from_parameter_repr():
+    resources = [
+        {"type": "git_repository", "authorization_token": "test-token"},
+    ]
+    create = DeploymentCreateParams(
+        name="demo",
+        agent={"id": "agent_01"},
+        initial_events=[agentstudio.user_message("Summarize")],
+        resources=resources,
+    )
+    for params in (create, DeploymentUpdateParams(resources=resources)):
+        assert "test-token" not in repr(params)
+        assert params.to_dict()["resources"] == resources
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

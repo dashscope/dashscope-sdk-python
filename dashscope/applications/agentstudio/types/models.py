@@ -1118,9 +1118,37 @@ class DeploymentSchedule(BaseModel):
 
 
 class DeploymentResource(BaseModel):
-    """Resource mounted into sessions created by a deployment."""
+    """File, memory store or Git repository mounted by a deployment.
 
-    _fields = ("type", "file_id", "mount_path")
+    Pass ``authorization_token`` only on input. A Git repository reports
+    ``has_authorization_token`` on read. Omit the token on update to keep it.
+    """
+
+    _fields = (
+        "type",
+        "file_id",
+        "mount_path",
+        "memory_store_id",
+        "provider",
+        "entity_id",
+        "project_ids",
+        "profile_schema",
+        "access",
+        "instructions",
+        "description",
+        "url",
+        "checkout",
+        "has_authorization_token",
+    )
+
+
+class DeploymentSandbox(BaseModel):
+    """Snapshot settings for sessions created by a deployment."""
+
+    _fields = ("enable_snapshot", "snapshot_persistent_seconds")
+
+
+DeploymentSandboxInput = Union[Mapping[str, Any], DeploymentSandbox]
 
 
 class DeploymentError(BaseModel):
@@ -1157,6 +1185,7 @@ class Deployment(BaseModel):
         "schedule",
         "initial_events",
         "resources",
+        "sandbox",
         "vault_ids",
         "environment_variables",
         "metadata",
@@ -1183,6 +1212,9 @@ class Deployment(BaseModel):
                 else resource
                 for resource in resources
             ]
+        sandbox = kwargs.get("sandbox")
+        if isinstance(sandbox, Mapping):
+            kwargs["sandbox"] = DeploymentSandbox(**dict(sandbox))
         paused_reason = kwargs.get("paused_reason")
         if isinstance(paused_reason, Mapping):
             kwargs["paused_reason"] = DeploymentPausedReason(

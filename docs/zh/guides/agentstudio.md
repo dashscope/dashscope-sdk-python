@@ -14,6 +14,79 @@ description: "创建托管智能体、运行会话、消费事件、管理沙箱
 
 挂载的 AgentStudio 客户端复用父客户端的 HTTP 连接池，专属地址优先于推理 `base_url`。读请求沿用配置的重试次数；创建会话、启动部署运行等管理写请求不由 SDK 自动重发，超时后请先查询资源状态。`text_stream` 只输出助手文本；需要用户消息或工具输出时请遍历原始事件。使用 `AsyncClient` 时，用 `async with await studio.sessions.events.stream(session.id) as stream:` 打开事件流。
 
+## Deployments（部署）
+
+部署每次运行都会创建会话，并使用部署中配置的资源和沙箱设置。
+更新只影响新会话。使用 `AsyncClient` 时，对每次调用加 `await`。
+
+使用已有智能体的 ID（`agent_id`）调用 `studio.deployments`。
+下面的示例挂载 HTTPS 私有仓库的 `main` 分支和只读内置记忆库，
+并将沙箱快照保留两天。
+
+```python
+import os
+
+from dashscope.agentstudio import user_message
+
+deployment = studio.deployments.create(
+    name="project-report",
+    agent={"id": agent_id},
+    initial_events=[user_message("Prepare a project report.")],
+    resources=[
+        {
+            "type": "git_repository",
+            "url": os.environ["DASHSCOPE_GIT_URL"],
+            "authorization_token": os.environ["DASHSCOPE_GIT_TOKEN"],
+            "checkout": {"type": "branch", "name": "main"},
+            "mount_path": "/workspace/repo",
+        },
+        {
+            "type": "memory_store",
+            "provider": "default",
+            "memory_store_id": os.environ["DASHSCOPE_MEMORY_STORE_ID"],
+            "access": "read_only",
+        },
+    ],
+    sandbox={"enable_snapshot": True, "snapshot_persistent_seconds": 172800},
+)
+saved = studio.deployments.retrieve(deployment.id)
+print(saved.resources[0].has_authorization_token, saved.sandbox.enable_snapshot)
+```
+
+- **Git 仓库**。公开仓库可省略 `authorization_token`。
+  更新同一仓库地址时，省略令牌会保留原授权，传入新令牌会替换原授权。
+  详情和列表只通过 `has_authorization_token` 返回令牌设置状态。
+  可选的 `mount_path` 必须位于 `/workspace/` 下。
+- **文件**。类型为 `file`，需提供 `file_id` 和位于 `/uploads/` 下的 `mount_path`。
+- **记忆库**。同一部署中的记忆库须使用同一种提供方。
+  两种记忆库都要传 `memory_store_id`，都不传 `mount_path`。
+  内置记忆库使用 `default`。百炼记忆库使用 `agentstudio_memory`，
+  必填 `entity_id`（4 至 64 个字符），可选 `project_ids`（最多 5 个不同的项目 ID）、
+  `profile_schema` 和 `description`。两者都支持 `instructions`，
+  可通过 `access` 设置只读（`read_only`）或读写（`read_write`）权限。
+- **沙箱快照**。挂载 Git 仓库会强制开启快照。快照开启后默认保留 3 天。
+  `snapshot_persistent_seconds` 的单位是秒，可设置为 1 至 30 个整天。
+  关闭快照时省略保留时长。
+
+更新时省略 `resources` 会保留全部挂载，传入列表会整体替换，
+传入 `resources=[]` 会清空全部挂载。
+下面的更新将上例的两项挂载替换为一个百炼记忆库，同时关闭快照。
+
+```python
+studio.deployments.update(
+    deployment.id,
+    resources=[
+        {
+            "type": "memory_store",
+            "provider": "agentstudio_memory",
+            "memory_store_id": os.environ["DASHSCOPE_BAILIAN_MEMORY_STORE_ID"],
+            "entity_id": "user-123",
+        },
+    ],
+    sandbox={"enable_snapshot": False},
+)
+```
+
 ## 沙箱、Harness Agent 与 Web UI
 
 `client.agentstudio.sandbox` 在首次使用时挂载 Sandbox API，复用 AgentStudio 的地址和 HTTP 连接池（示例把 `dashscope.Client(base_url=...)` 指向 `DASHSCOPE_AGENTSTUDIO_URL`）。它提供 `templates`、`sandboxes`、`agents` 和 `template_files` 四个入口；也可以直接创建 `SandboxClient` / `AsyncSandboxClient`。
