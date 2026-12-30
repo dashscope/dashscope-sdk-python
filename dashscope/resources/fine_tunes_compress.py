@@ -51,7 +51,11 @@ from dashscope.resources._jobs import (
 )
 from dashscope.resources.fine_tunes import JobLogs
 from dashscope.transport._deadline import PollDeadline
-from dashscope.transport._options import RequestOptions, request_options
+from dashscope.transport._options import (
+    RequestOptions,
+    next_page_query,
+    request_options,
+)
 from dashscope.types._parse import parse_model
 from dashscope.types.common import (
     JobStatus,
@@ -874,7 +878,11 @@ class CompressJobs:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),
@@ -1639,7 +1647,11 @@ class AsyncCompressJobs:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),

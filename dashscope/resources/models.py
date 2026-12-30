@@ -29,7 +29,7 @@ from dashscope.resources._model_cache import (
     _CatalogCache,
     catalog_key,
 )
-from dashscope.transport._options import request_options
+from dashscope.transport._options import next_page_query, request_options
 from dashscope.types._parse import parse_model
 from dashscope.types.common import (
     ResponseBase,
@@ -800,7 +800,11 @@ class Models:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
                 refresh=refresh,
@@ -1328,7 +1332,11 @@ class AsyncModels:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
                 refresh=refresh,
@@ -1742,7 +1750,11 @@ class ModelLimits:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),
@@ -1954,7 +1966,11 @@ class AsyncModelLimits:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),
@@ -2185,7 +2201,11 @@ class ModelPermissions:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),
@@ -2421,7 +2441,11 @@ class AsyncModelPermissions:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query,
+                    "page_no",
+                    "page_size",
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),

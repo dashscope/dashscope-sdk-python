@@ -538,6 +538,34 @@ def test_input_items_cursor_pagination_uses_last_id():
     client.close()
 
 
+def test_input_items_extra_query_cursor_does_not_pin_pages():
+    seen = []
+    query = {"after": "resume", "custom_filter": "keep"}
+
+    def handler(request):
+        params = request.url.params
+        seen.append((params.get("after"), params.get("custom_filter")))
+        # Terminate even if the client keeps re-sending the initial cursor.
+        first = len(seen) == 1
+        item_id = "msg_1" if first else "msg_2"
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"id": item_id}],
+                "last_id": item_id,
+                "has_more": first,
+            },
+        )
+
+    client = _make_client(handler)
+    page = client.responses.input_items.list("resp_1", extra_query=query)
+    ids = [i.id for p in page.iter_pages() for i in p]
+    assert ids == ["msg_1", "msg_2"]
+    assert seen == [("resume", "keep"), ("msg_1", "keep")]
+    assert query == {"after": "resume", "custom_filter": "keep"}
+    client.close()
+
+
 def test_input_items_params_validation():
     captured = {}
 
@@ -854,6 +882,36 @@ async def test_async_input_items_pagination():
     pages = [p async for p in page.iter_pages_async()]
     assert [[i.id for i in p] for p in pages] == [["msg_1"], ["msg_2"]]
     assert seen == [None, "msg_1"]
+    await client.aclose()
+
+
+async def test_async_input_items_extra_query_cursor_does_not_pin_pages():
+    seen = []
+    query = {"after": "resume", "custom_filter": "keep"}
+
+    def handler(request):
+        params = request.url.params
+        seen.append((params.get("after"), params.get("custom_filter")))
+        first = len(seen) == 1
+        item_id = "msg_1" if first else "msg_2"
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"id": item_id}],
+                "last_id": item_id,
+                "has_more": first,
+            },
+        )
+
+    client = _make_async_client(handler)
+    page = await client.responses.input_items.list(
+        "resp_1",
+        extra_query=query,
+    )
+    ids = [i.id async for p in page.iter_pages_async() for i in p]
+    assert ids == ["msg_1", "msg_2"]
+    assert seen == [("resume", "keep"), ("msg_1", "keep")]
+    assert query == {"after": "resume", "custom_filter": "keep"}
     await client.aclose()
 
 

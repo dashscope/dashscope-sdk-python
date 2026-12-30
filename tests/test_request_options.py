@@ -23,6 +23,7 @@ from dashscope.transport import http as transport_http
 from dashscope.transport._options import (
     deep_merge,
     merge_query,
+    next_page_query,
     request_options,
     resolve_max_retries,
     resolve_timeout,
@@ -184,6 +185,31 @@ def test_merge_query_extra_wins_on_conflict():
 def test_merge_query_adds_query_where_call_sent_none():
     options = RequestOptions(extra_query={"flag": "x"})
     assert merge_query(None, options) == {"flag": "x"}
+
+
+def test_next_page_query_passes_through_without_cursor_keys():
+    query = {"flag": "x"}
+    assert next_page_query(None, "after") is None
+    assert next_page_query({}, "after") == {}
+    assert next_page_query(query, "after") is query
+    assert next_page_query(query, "page_no", "page_size") is query
+
+
+def test_next_page_query_strips_only_the_cursor_keys():
+    query = {"after": "resume", "flag": "x"}
+    assert next_page_query(query, "after") == {"flag": "x"}
+    offset = {"page_no": 1, "page_size": 5, "flag": "x"}
+    assert next_page_query(offset, "page_no", "page_size") == {"flag": "x"}
+
+
+def test_next_page_query_never_mutates_the_callers_mapping():
+    query = {"after": "resume", "flag": "x"}
+    next_page_query(query, "after")
+    assert query == {"after": "resume", "flag": "x"}
+
+
+def test_next_page_query_cursor_only_mapping_becomes_empty():
+    assert next_page_query({"after": "resume"}, "after") == {}
 
 
 def test_resolve_timeout_explicit_argument_wins():

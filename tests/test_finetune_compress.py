@@ -403,6 +403,53 @@ def test_jobs_list_pagination_preserves_filters():
     assert seen == [(1, "SUCCEEDED"), (2, "SUCCEEDED"), (3, "SUCCEEDED")]
 
 
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_jobs_list_extra_query_page_no_does_not_pin(use_async):
+    catalog = [{"job_id": f"cj{i}"} for i in range(5)]
+    seen = []
+
+    def handler(request):
+        params = request.url.params
+        seen.append(int(params.get("page_no", 1)))
+        assert len(seen) <= 10, f"traversal did not terminate: {seen}"
+        page_no = int(params.get("page_no", 1))
+        page_size = int(params.get("page_size", 10))
+        start = (page_no - 1) * page_size
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "r",
+                "output": {
+                    "jobs": catalog[start : start + page_size],
+                    "page_no": page_no,
+                    "page_size": page_size,
+                    "total": len(catalog),
+                },
+            },
+        )
+
+    if use_async:
+        async with _make_async_client(handler) as client:
+            page = await client.fine_tunes.compress.jobs.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            ids = [j.job_id async for p in page.iter_pages_async() for j in p]
+    else:
+        with _make_client(handler) as client:
+            page = client.fine_tunes.compress.jobs.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            ids = [j.job_id for p in page.iter_pages() for j in p]
+
+    assert ids == ["cj0", "cj1", "cj2", "cj3", "cj4"]
+    assert seen == [1, 2, 3]
+
+
 def test_job_parses_nested_error_and_usage():
     payload = _job_payload("FAILED")
     payload["output"]["error"] = {"code": "InternalError", "message": "boom"}

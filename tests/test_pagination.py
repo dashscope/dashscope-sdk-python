@@ -503,3 +503,167 @@ def test_jobs_list_model_dump_uses_total_count():
     dumped = page.model_dump()
     assert "total_count" in dumped
     assert "_fetch_next" not in dumped
+
+
+# --- extra_query must not pin the traversal offsets ------------------------
+
+
+def _capped_models_handler(catalog, seen):
+    """Record ``(page_no, page_size, flag)``; fail instead of hanging."""
+
+    def handler(request):
+        params = dict(request.url.params)
+        seen.append(
+            (
+                int(params.get("page_no", 1)),
+                int(params.get("page_size", 10)),
+                params.get("flag"),
+            ),
+        )
+        assert len(seen) <= 10, f"traversal did not terminate: {seen}"
+        return httpx.Response(
+            200,
+            json=_slice_page(catalog, "models", params, envelope="output"),
+        )
+
+    return handler
+
+
+def test_models_iter_pages_extra_query_page_no_does_not_pin_pages():
+    catalog = [{"model": f"m{i}"} for i in range(5)]
+    seen: List[Any] = []
+    client = _make_client(_capped_models_handler(catalog, seen))
+    query = {"page_no": 1, "flag": "x"}
+
+    page = client.models.list(page_no=1, page_size=2, extra_query=query)
+    collected = [m.model for p in page.iter_pages() for m in p]
+
+    assert collected == ["m0", "m1", "m2", "m3", "m4"]
+    assert [(no, flag) for no, _, flag in seen] == [
+        (1, "x"),
+        (2, "x"),
+        (3, "x"),
+    ]
+    assert query == {"page_no": 1, "flag": "x"}
+
+
+@pytest.mark.asyncio
+async def test_models_async_iter_pages_extra_query_page_no_does_not_pin():
+    catalog = [{"model": f"m{i}"} for i in range(5)]
+    seen: List[Any] = []
+    client = _make_async_client(_capped_models_handler(catalog, seen))
+
+    page = await client.models.list(
+        page_no=1,
+        page_size=2,
+        extra_query={"page_no": 1, "flag": "x"},
+    )
+    collected = [m.model async for p in page.iter_pages_async() for m in p]
+
+    assert collected == ["m0", "m1", "m2", "m3", "m4"]
+    assert [(no, flag) for no, _, flag in seen] == [
+        (1, "x"),
+        (2, "x"),
+        (3, "x"),
+    ]
+    await client.aclose()
+
+
+def test_models_iter_pages_extra_query_page_size_does_not_resize():
+    # The first page honors the caller's window override; later pages use
+    # the size the traversal advances with, so offsets stay aligned.
+    catalog = [{"model": f"m{i}"} for i in range(5)]
+    seen: List[Any] = []
+    client = _make_client(_capped_models_handler(catalog, seen))
+
+    page = client.models.list(
+        page_no=1,
+        page_size=2,
+        extra_query={"page_size": 1},
+    )
+    list(page.iter_pages())
+
+    assert [(no, size) for no, size, _ in seen] == [(1, 1), (2, 2), (3, 2)]
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_files_iter_pages_extra_query_page_no_does_not_pin(use_async):
+    catalog = [{"file_id": f"f{i}", "name": f"f{i}.jsonl"} for i in range(3)]
+    seen: List[int] = []
+
+    def handler(request):
+        params = dict(request.url.params)
+        seen.append(int(params.get("page_no", 1)))
+        assert len(seen) <= 10, f"traversal did not terminate: {seen}"
+        return httpx.Response(
+            200,
+            json=_slice_page(catalog, "files", params, envelope="data"),
+        )
+
+    if use_async:
+        async with _make_async_client(handler) as client:
+            page = await client.files.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            ids = [f.file_id async for p in page.iter_pages_async() for f in p]
+    else:
+        with _make_client(handler) as client:
+            page = client.files.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            ids = [f.file_id for p in page.iter_pages() for f in p]
+
+    assert ids == ["f0", "f1", "f2"]
+    assert seen == [1, 2]
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_jobs_iter_pages_extra_query_page_no_does_not_pin(use_async):
+    catalog = [
+        {"task_id": f"t{i}", "task_status": "SUCCEEDED"} for i in range(5)
+    ]
+    seen: List[int] = []
+
+    def handler(request):
+        params = dict(request.url.params)
+        seen.append(int(params.get("page_no", 1)))
+        assert len(seen) <= 10, f"traversal did not terminate: {seen}"
+        page_no = int(params.get("page_no", 1))
+        page_size = int(params.get("page_size", 10))
+        start = (page_no - 1) * page_size
+        return httpx.Response(
+            200,
+            json={
+                "request_id": "req-jobs",
+                "tasks": catalog[start : start + page_size],
+                "page_no": page_no,
+                "page_size": page_size,
+                "total": len(catalog),
+            },
+        )
+
+    if use_async:
+        async with _make_async_client(handler) as client:
+            page = await client.images.jobs.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            ids = [t.task_id async for p in page.iter_pages_async() for t in p]
+    else:
+        with _make_client(handler) as client:
+            page = client.images.jobs.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            ids = [t.task_id for p in page.iter_pages() for t in p]
+
+    assert ids == ["t0", "t1", "t2", "t3", "t4"]
+    assert seen == [1, 2, 3]

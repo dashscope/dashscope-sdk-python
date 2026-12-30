@@ -80,7 +80,11 @@ from dashscope.resources._jobs import (
 )
 from dashscope.resources.files import _io_error, _is_valid_jsonl
 from dashscope.transport._deadline import PollDeadline
-from dashscope.transport._options import RequestOptions, request_options
+from dashscope.transport._options import (
+    RequestOptions,
+    next_page_query,
+    request_options,
+)
 from dashscope.types._parse import parse_model
 from dashscope.types.common import (
     ResponseBase,
@@ -1134,7 +1138,7 @@ class BatchFiles:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=next_page_query(extra_query, "after"),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
@@ -1519,7 +1523,7 @@ class AsyncBatchFiles:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=next_page_query(extra_query, "after"),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
@@ -1975,7 +1979,7 @@ class Batches:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=next_page_query(extra_query, "after"),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
@@ -2541,7 +2545,7 @@ class AsyncBatches:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=next_page_query(extra_query, "after"),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
