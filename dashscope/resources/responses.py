@@ -47,7 +47,7 @@ from pydantic import BaseModel
 from dashscope._config import Config, compatible_mode_base_url
 from dashscope.errors import DashScopeError, response_error
 from dashscope.resources.batches import _CursorPage
-from dashscope.transport._options import request_options
+from dashscope.transport._options import next_page_query, request_options
 from dashscope.transport.sse import AsyncStream, Stream
 from dashscope.types._parse import parse_model
 from dashscope.types.common import response_envelope, with_headers
@@ -546,7 +546,7 @@ class InputItems:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=next_page_query(extra_query, "after"),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),
@@ -615,7 +615,7 @@ class AsyncInputItems:
                     api_key=api_key,
                     workspace=workspace,
                     extra_headers=extra_headers,
-                    extra_query=extra_query,
+                    extra_query=next_page_query(extra_query, "after"),
                     extra_body=extra_body,
                     max_retries=max_retries,
                 ),

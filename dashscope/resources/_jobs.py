@@ -40,7 +40,7 @@ from dashscope.errors import (
     error_from_business_code,
 )
 from dashscope.transport._deadline import PollDeadline
-from dashscope.transport._options import request_options
+from dashscope.transport._options import next_page_query, request_options
 from dashscope.types._parse import parse_model
 from dashscope.types.common import (
     ResponseBase,
@@ -505,7 +505,9 @@ class TaskQueries:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query, "page_no", "page_size"
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),
@@ -842,7 +844,9 @@ class AsyncTaskQueries:
                 api_key=api_key,
                 workspace=workspace,
                 extra_headers=extra_headers,
-                extra_query=extra_query,
+                extra_query=next_page_query(
+                    extra_query, "page_no", "page_size"
+                ),
                 extra_body=extra_body,
                 max_retries=max_retries,
             ),

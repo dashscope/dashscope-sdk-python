@@ -441,3 +441,84 @@ async def test_async_meta_get_empty_id_rejected_before_wire(sub):
     client = _make_async_client(handler)
     with pytest.raises(ValueError, match="non-empty model id"):
         await getattr(client.models, sub).get("")
+
+
+# --- extra_query must not pin the traversal offsets ------------------------
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_limits_iter_pages_extra_query_page_no_does_not_pin(use_async):
+    catalog = [_quota(f"m{i}") for i in range(5)]
+    seen: List[int] = []
+
+    def handler(request):
+        params = dict(request.url.params)
+        seen.append(int(params.get("page_no", 1)))
+        assert len(seen) <= 10, f"traversal did not terminate: {seen}"
+        return httpx.Response(
+            200,
+            json=_slice_page(catalog, "quotas", params),
+        )
+
+    if use_async:
+        async with _make_async_client(handler) as client:
+            page = await client.models.limits.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            models = [
+                q.model async for p in page.iter_pages_async() for q in p
+            ]
+    else:
+        with _make_client(handler) as client:
+            page = client.models.limits.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            models = [q.model for p in page.iter_pages() for q in p]
+
+    assert models == ["m0", "m1", "m2", "m3", "m4"]
+    assert seen == [1, 2, 3]
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+@pytest.mark.asyncio
+async def test_permissions_iter_pages_extra_query_page_no_does_not_pin(
+    use_async,
+):
+    catalog = [_permission(f"m{i}", f"M{i}") for i in range(5)]
+    seen: List[int] = []
+
+    def handler(request):
+        params = dict(request.url.params)
+        seen.append(int(params.get("page_no", 1)))
+        assert len(seen) <= 10, f"traversal did not terminate: {seen}"
+        return httpx.Response(
+            200,
+            json=_slice_page(catalog, "permissions", params),
+        )
+
+    if use_async:
+        async with _make_async_client(handler) as client:
+            page = await client.models.permissions.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            models = [
+                p.model async for pg in page.iter_pages_async() for p in pg
+            ]
+    else:
+        with _make_client(handler) as client:
+            page = client.models.permissions.list(
+                page_no=1,
+                page_size=2,
+                extra_query={"page_no": 1},
+            )
+            models = [p.model for pg in page.iter_pages() for p in pg]
+
+    assert models == ["m0", "m1", "m2", "m3", "m4"]
+    assert seen == [1, 2, 3]

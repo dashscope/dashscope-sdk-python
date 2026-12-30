@@ -297,6 +297,36 @@ def test_items_list_cursor_traversal():
     client.close()
 
 
+def test_items_list_extra_query_cursor_does_not_pin_pages():
+    seen = []
+    query = {"after": "resume", "custom_filter": "keep"}
+
+    def handler(request):
+        params = request.url.params
+        seen.append((params.get("after"), params.get("custom_filter")))
+        # Terminate even if the client keeps re-sending the initial cursor.
+        first = len(seen) == 1
+        item_id = "msg_1" if first else "msg_2"
+        return httpx.Response(
+            200,
+            json={
+                "data": [{**_ITEM_BODY, "id": item_id}],
+                "first_id": item_id,
+                "last_id": item_id,
+                "has_more": first,
+                "object": "list",
+            },
+        )
+
+    client = _make_client(handler)
+    page = client.conversations.items.list(_CONV_ID, extra_query=query)
+    ids = [item.id for p in page.iter_pages() for item in p]
+    assert ids == ["msg_1", "msg_2"]
+    assert seen == [("resume", "keep"), ("msg_1", "keep")]
+    assert query == {"after": "resume", "custom_filter": "keep"}
+    client.close()
+
+
 def test_items_get_and_text():
     captured = {}
     client = _make_client(_capture_handler(captured, _ITEM_BODY))
@@ -660,6 +690,35 @@ async def test_async_items_cursor_traversal():
     first = await client.conversations.items.list(_CONV_ID)
     ids = [item.id async for page in first.iter_pages_async() for item in page]
     assert ids == ["msg_1", "msg_2"]
+    await client.aclose()
+
+
+async def test_async_items_list_extra_query_cursor_does_not_pin_pages():
+    seen = []
+    query = {"after": "resume", "custom_filter": "keep"}
+
+    def handler(request):
+        params = request.url.params
+        seen.append((params.get("after"), params.get("custom_filter")))
+        first = len(seen) == 1
+        item_id = "msg_1" if first else "msg_2"
+        return httpx.Response(
+            200,
+            json={
+                "data": [{**_ITEM_BODY, "id": item_id}],
+                "first_id": item_id,
+                "last_id": item_id,
+                "has_more": first,
+                "object": "list",
+            },
+        )
+
+    client = _make_async_client(handler)
+    page = await client.conversations.items.list(_CONV_ID, extra_query=query)
+    ids = [item.id async for p in page.iter_pages_async() for item in p]
+    assert ids == ["msg_1", "msg_2"]
+    assert seen == [("resume", "keep"), ("msg_1", "keep")]
+    assert query == {"after": "resume", "custom_filter": "keep"}
     await client.aclose()
 
 

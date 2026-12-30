@@ -42,6 +42,7 @@ __all__ = [
     "RequestOptions",
     "deep_merge",
     "merge_query",
+    "next_page_query",
     "request_options",
     "resolve_max_retries",
     "resolve_timeout",
@@ -141,6 +142,29 @@ def merge_query(
     if options is None or not options.extra_query:
         return params
     return {**(params or {}), **options.extra_query}
+
+
+def next_page_query(
+    extra_query: Optional[Mapping[str, Any]],
+    *cursor_keys: str,
+) -> Optional[Mapping[str, Any]]:
+    """``extra_query`` minus the keys the traversal itself advances.
+
+    A caller's initial override (``after`` to resume a cursor list,
+    ``page_no`` / ``page_size`` to offset one) applies to the first
+    request only. Forwarding it into every next-page fetch would pin the
+    cursor -- :func:`merge_query` lets ``extra_query`` win -- so the
+    iterator would re-request the same page for as long as the server
+    keeps answering ``has_more``. Resources therefore pass their forwarded
+    query through here, naming the keys their pagination owns. The
+    caller's mapping is never mutated, and a query holding none of those
+    keys passes through unchanged.
+    """
+    if not extra_query:
+        return extra_query
+    if not any(key in extra_query for key in cursor_keys):
+        return extra_query
+    return {k: v for k, v in extra_query.items() if k not in cursor_keys}
 
 
 def resolve_timeout(
