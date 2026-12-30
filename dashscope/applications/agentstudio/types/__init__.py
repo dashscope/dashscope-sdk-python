@@ -49,6 +49,8 @@ from dashscope.applications.agentstudio.types.models import (  # noqa: F401
     DeploymentPausedReason,
     DeploymentResource,
     DeploymentRun,
+    DeploymentSandbox,
+    DeploymentSandboxInput,
     DeploymentSchedule,
     Environment,
     File,

@@ -21,6 +21,7 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Union
 from dashscope.applications.agentstudio.constants import DeliveryMode
 from dashscope.applications.agentstudio.types.models import (
     BaseModel,
+    DeploymentSandboxInput,
     ModelConfig,
     ResourceInput,
 )
@@ -748,7 +749,28 @@ class SecurityListAgentLogsParams(BaseModel):
 # ===========================================================================
 
 
-class DeploymentCreateParams(BaseModel):
+class _DeploymentParams(BaseModel):
+    resources: Optional[Sequence[Any]]
+
+    def __repr__(self) -> str:
+        for resource in self.resources or ():
+            if (
+                isinstance(resource, Mapping)
+                and "authorization_token" in resource
+            ):
+                return f"{type(self).__name__}(resources=<redacted>)"
+        return super().__repr__()
+
+    def to_dict(self) -> dict:
+        body = super().to_dict()
+        # Read-only flags can be present when reusing a retrieved resource.
+        for resource in body.get("resources", []):
+            if isinstance(resource, dict):
+                resource.pop("has_authorization_token", None)
+        return body
+
+
+class DeploymentCreateParams(_DeploymentParams):
     """Request body for ``POST /deployments``."""
 
     _fields = (
@@ -759,6 +781,7 @@ class DeploymentCreateParams(BaseModel):
         "schedule",
         "initial_events",
         "resources",
+        "sandbox",
         "vault_ids",
         "environment_variables",
         "metadata",
@@ -774,11 +797,12 @@ class DeploymentCreateParams(BaseModel):
         environment_id: Optional[str] = None,
         schedule: Any = None,
         resources: Optional[Sequence[Any]] = None,
+        sandbox: Optional[DeploymentSandboxInput] = None,
         vault_ids: Optional[Sequence[str]] = None,
         environment_variables: Optional[Mapping[str, str]] = None,
         metadata: Optional[Mapping[str, str]] = None,
     ) -> None:
-        BaseModel.__init__(
+        _DeploymentParams.__init__(
             self,
             name=name,
             description=description,
@@ -791,6 +815,7 @@ class DeploymentCreateParams(BaseModel):
                 if resources is not None
                 else None
             ),
+            sandbox=_to_mapping(sandbox),
             vault_ids=(list(vault_ids) if vault_ids is not None else None),
             environment_variables=(
                 dict(environment_variables)
@@ -801,7 +826,7 @@ class DeploymentCreateParams(BaseModel):
         )
 
 
-class DeploymentUpdateParams(BaseModel):
+class DeploymentUpdateParams(_DeploymentParams):
     """Request body for ``POST /deployments/{deployment_id}``.
 
     ``environment_id`` and ``schedule`` preserve the distinction between an
@@ -817,6 +842,7 @@ class DeploymentUpdateParams(BaseModel):
         "schedule",
         "initial_events",
         "resources",
+        "sandbox",
         "vault_ids",
         "environment_variables",
         "metadata",
@@ -832,6 +858,7 @@ class DeploymentUpdateParams(BaseModel):
         schedule: Any = _NOT_GIVEN,
         initial_events: Optional[Sequence[Mapping[str, Any]]] = None,
         resources: Optional[Sequence[Any]] = None,
+        sandbox: Optional[DeploymentSandboxInput] = None,
         vault_ids: Optional[Sequence[str]] = None,
         environment_variables: Optional[Mapping[str, str]] = None,
         metadata: Optional[Mapping[str, str]] = None,
@@ -860,6 +887,7 @@ class DeploymentUpdateParams(BaseModel):
                 if resources is not None
                 else None
             ),
+            sandbox=_to_mapping(sandbox),
             vault_ids=(list(vault_ids) if vault_ids is not None else None),
             environment_variables=(
                 dict(environment_variables)
